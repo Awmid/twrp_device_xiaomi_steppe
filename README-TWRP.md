@@ -396,8 +396,8 @@ Found while validating the first commit against the dump and the TWRP minimal ma
 
 ## 13. Building on GitHub Actions
 
-`.github/workflows/twrp.yml` builds `recovery.img` on an `ubuntu-22.04` hosted runner (frees disk,
-adds 8 GB swap, runs `tools/twrp-build.sh` with `CI=true`, uploads the artifact
+`.github/workflows/twrp.yml` builds `recovery.img` on an `ubuntu-22.04` hosted runner (frees disk with the same cleanup commands as `storage-check.yml` on `lineage-24.0`,
+adds 12 GB zram swap, runs `tools/twrp-build.sh` with `CI=true`, uploads the artifact
 `steppe-twrp-recovery` = `recovery.img` + `build.log` + `out/error.log`).
 
 1. Push the branch: `git push -u origin A17-TWRP-recovery` (the workflow runs on every push to that

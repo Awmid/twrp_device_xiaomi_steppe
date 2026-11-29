@@ -2,6 +2,7 @@ name: Build TWRP recovery (steppe)
 
 # Builds out/target/product/steppe/recovery.img on the TWRP minimal manifest (twrp-16.0)
 # from THIS branch (A17-TWRP-recovery) + the steppe kernel prebuilts repo.
+# Disk cleanup + zram swap are copied from storage-check.yml (lineage-24.0).
 # Result: artifact "steppe-twrp-recovery" (recovery.img + build logs).
 # Test the image with `fastboot boot recovery.img`, do not flash recovery_a first.
 
@@ -30,17 +31,54 @@ jobs:
       MANIFEST_BRANCH: ${{ inputs.manifest_branch || 'twrp-16.0' }}
       KERNEL_REF: ${{ inputs.kernel_ref || 'lineage-24.0' }}
     steps:
-      # A TWRP minimal sync + build needs far more than the ~14 GB the runner has free by default.
-      - name: Free disk space and add swap
-        uses: easimon/maximize-build-space@master
-        with:
-          root-reserve-mb: 4096
-          swap-size-mb: 8192
-          remove-dotnet: 'true'
-          remove-android: 'true'
-          remove-haskell: 'true'
-          remove-codeql: 'true'
-          remove-docker-images: 'true'
+      # Same cleanup as storage-check.yml on lineage-24.0 (measured there: ~129 GB free on / afterwards).
+      - name: Disk space before cleanup
+        run: |
+          df -h / /mnt
+          nproc
+          free -g
+
+      - name: Free disk space (same commands as storage-check.yml)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache
+          sudo rm -rf /usr/share/swift
+          sudo rm -rf /usr/local/julia*
+          sudo rm -rf /usr/share/miniconda
+          sudo rm -rf /opt/google /opt/microsoft
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /usr/local/share/chromium
+          # second round: language toolchains and cloud CLIs the sync/build does not use (names from the ubuntu-22.04 runner image)
+          sudo rm -rf /usr/local/.ghcup /home/linuxbrew /usr/local/share/powershell /usr/local/share/vcpkg
+          sudo rm -rf /usr/lib/jvm /usr/lib/google-cloud-sdk /usr/lib/mono /usr/lib/firefox
+          sudo rm -rf /usr/share/az_* /opt/az /usr/local/aws-cli /usr/local/aws-sam-cli /usr/share/sbt /usr/share/gradle-* /usr/share/kotlin
+          sudo rm -rf /usr/local/n /opt/pipx /usr/local/lib/node_modules /usr/local/share/.cache
+          sudo rm -rf /home/runner/.rustup /home/runner/.cargo /home/runner/.dotnet /home/runner/.nvm /home/runner/.cache
+          sudo rm -rf /var/lib/mysql /var/lib/postgresql
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+          sudo docker system prune -af
+          sudo docker image prune -af
+          echo "=== DISK SPACE AFTER CLEANUP ==="
+          df -h /
+
+      # Swap without using disk (zram), drop the preinstalled swapfile (same as storage-check.yml)
+      - name: Swap via zram
+        run: |
+          sudo swapoff -a || true
+          sudo rm -f /swapfile
+          if sudo modprobe zram 2>/dev/null && [ -e /sys/block/zram0 ]; then
+            echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
+            echo 12G | sudo tee /sys/block/zram0/disksize >/dev/null
+            sudo mkswap /dev/zram0 && sudo swapon -p 100 /dev/zram0
+          else
+            echo "zram not available, falling back to a 4G swapfile on /"
+            sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          fi
+          free -g
+          df -h / | tail -1
 
       - name: Checkout device tree (this branch)
         uses: actions/checkout@v4

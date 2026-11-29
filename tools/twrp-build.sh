@@ -15,8 +15,8 @@ if [ -z "${CI:-}" ]; then
 fi
 
 mkdir -p "$SRC" && cd "$SRC"
-[ -d .repo ] || repo init --depth=1 -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b "$BRANCH"
-repo sync -c -j8 --no-tags --no-clone-bundle
+[ -d .repo ] || repo init --depth=1 -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b "$BRANCH" </dev/null
+repo sync -c -j8 --no-tags --no-clone-bundle </dev/null
 
 # local trees over the synced ones (the manifest in local_manifests/ is only for the pushed case)
 mkdir -p device/xiaomi
