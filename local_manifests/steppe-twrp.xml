@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TWRP add-on manifest for Xiaomi steppe (Redmi 17 5G).
+  Branch: "A17 TWRP recovery" (git: A17-TWRP-recovery). See README-TWRP.md.
+
+  This file only swaps AOSP/Lineage recovery for TWRP. Use it TOGETHER with
+  local_manifests/steppe.xml: that file defines the "awmid" remote and the
+  device/kernel/vendor projects, and those stay on their lineage-24.0 branches.
+
+  Route A - LineageOS 24.0 tree (recommended: the vendor blob makefile needs the
+  hardware/qcom-caf, vendor/qcom/opensource and sepolicy projects that the
+  Lineage manifest already provides):
+
+    # in the synced tree
+    mkdir -p .repo/local_manifests
+    curl -L -o .repo/local_manifests/steppe.xml \
+      https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/lineage-24.0/local_manifests/steppe.xml
+    curl -L -o .repo/local_manifests/steppe-twrp.xml \
+      https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/A17-TWRP-recovery/local_manifests/steppe-twrp.xml
+    repo sync -c -j8
+    git -C device/xiaomi/steppe fetch origin A17-TWRP-recovery
+    git -C device/xiaomi/steppe checkout A17-TWRP-recovery
+    . build/envsetup.sh
+    lunch twrp_steppe-eng
+    mka recoveryimage
+
+  Route B - TWRP minimal manifest (small, but every Lineage-side HAL repo the
+  blob makefile references has to be added by hand):
+
+    repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0
+    # twrp-16.0 is the newest published TWRP branch (android16.0.0_r1);
+    # there is no twrp-17 / Android 17 branch yet. Copy the <project> entries
+    # from steppe.xml into .repo/local_manifests/ as well, then:
+    export ALLOW_MISSING_DEPENDENCIES=true
+    . build/envsetup.sh
+    lunch twrp_steppe-eng
+    mka recoveryimage
+-->
+<manifest>
+  <remote name="twrp" fetch="https://github.com/TWRP-Test" />
+
+  <!-- TWRP replaces the AOSP/Lineage recovery source tree -->
+  <remove-project name="LineageOS/android_bootable_recovery" />
+  <project path="bootable/recovery"
+           name="android_bootable_recovery"
+           remote="twrp"
+           revision="twrp-16.0" />
+
+  <!-- TWRP's build glue: TW_* handling, vendor/twrp/config/common.mk -->
+  <project path="vendor/twrp"
+           name="android_vendor_twrp"
+           remote="twrp"
+           revision="twrp-16.0" />
+</manifest>

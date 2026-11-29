@@ -186,10 +186,101 @@ TARGET_VENDOR_PROP += $(DEVICE_PATH)/properties/vendor.prop
 
 # Recovery
 BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE := true
-TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/fstab.qcom
+# TWRP branch only: the recovery ramdisk gets the TWRP-oriented fstab (ext4+erofs
+# pairs for the logical partitions, /cache on `rescue`, usbotg/sdcard). The AOSP
+# first-stage fstab stays rootdir/etc/fstab.qcom, that is what device.mk installs
+# into the vendor_boot ramdisk.
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fstab
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
 TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
+
+# ---------------------------------------------------------------------------
+# TWRP
+# ---------------------------------------------------------------------------
+# This branch ("A17 TWRP recovery", git branch A17-TWRP-recovery) makes the tree
+# buildable as a TWRP recovery: lunch twrp_steppe-eng, mka recoveryimage.
+# Nothing here is required by lineage_steppe except the TWRP-only block at the
+# bottom, which is guarded on the product name. Full notes: README-TWRP.md.
+#
+# Recovery image layout is deliberately unchanged. The stock recovery.img of
+# OS4.0.6.0.XAVMIXM is a header-v4 boot image with an EMPTY kernel
+# (kernel_size = 0, header v4, lz4-l ramdisk, AVBv2 - checked on the dump), so
+# the bootloader takes the kernel from boot/vendor_boot and only the ramdisk from
+# the recovery partition. BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE therefore
+# stays true, and BOARD_RECOVERY_MKBOOTIMG_ARGS inherits BOARD_MKBOOTIMG_ARGS
+# (--header_version 4) by default in build/make/core/Makefile.
+# The GKI modules TWRP needs come from
+# BOARD_VENDOR_RAMDISK_RECOVERY_KERNEL_MODULES_LOAD above (the vendor_boot
+# modules.load.recovery list, ~250 modules).
+TARGET_OTA_ASSERT_DEVICE := steppe,steppe_global
+
+# Crypto: FBE v2 + metadata encryption, exactly the scheme the stock fstab declares
+# (see the /data line of rootdir/etc/fstab.qcom and recovery.fstab:
+# fileencryption=...v2+inlinecrypt_optimized+wrappedkey_v0,
+# metadata_encryption=...wrappedkey_v0, keyblobs in /metadata/vold/metadata_encryption).
+TW_INCLUDE_CRYPTO := true
+TW_INCLUDE_CRYPTO_FBE := true
+TW_INCLUDE_FBE_METADATA_DECRYPT := true
+TW_USE_FSCRYPT_POLICY := 2
+# The stock ROM carries a Thales secure element (android.hardware.secure_element-service-tms)
+# and two weaver HALs (weaver-service.thales / weaver-service-spu-qti).
+TW_INCLUDE_OMAPI := true
+
+# Display / input
+TW_THEME := portrait_hdpi
+# Same node init.recovery.qcom.rc already writes (stock: 200), and it has a
+# max_brightness attribute (chowned in the stock init.qcom.rc).
+TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"
+TW_MAX_BRIGHTNESS := 2047
+TW_DEFAULT_BRIGHTNESS := 200
+TW_SCREEN_BLANK_ON_BOOT := true
+TW_STATUS_ICONS_ALIGN := center
+# Xiaomi touch exposes a virtual mouse node (/dev/hbtp_vm, see vendor ueventd.rc)
+TW_INPUT_BLACKLIST := "hbtp_vm"
+
+# Tools
+TW_INCLUDE_REPACKTOOLS := true
+TW_INCLUDE_RESETPROP := true
+TW_INCLUDE_LIBRESETPROP := true
+TW_INCLUDE_LPTOOLS := true
+TW_INCLUDE_LPDUMP := true
+TW_INCLUDE_FASTBOOTD := true
+TW_INCLUDE_7ZA := true
+TW_INCLUDE_ZSTD := true
+TW_EXCLUDE_TWRPAPP := true
+TW_HAS_EDL_MODE := true
+TW_USE_DMCTL := true
+
+# Filesystems / storage
+RECOVERY_SDCARD_ON_DATA := true
+BOARD_HAS_LARGE_FILESYSTEM := true
+TW_INCLUDE_NTFS_3G := true
+TW_INCLUDE_FUSE_EXFAT := true
+TW_INCLUDE_FUSE_NTFS := true
+TARGET_USES_MKE2FS := true
+
+# Debug
+TARGET_USES_LOGD := true
+TWRP_INCLUDE_LOGCAT := true
+
+# Misc
+TARGET_RECOVERY_QCOM_RTC_FIX := true
+TW_EXTRA_LANGUAGES := true
+TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
+TW_DEVICE_VERSION := steppe-A17-0.1
+
+# TWRP-only globals. Standard TWRP device-tree values (see the sm8850 reference
+# tree): the recovery's declared platform version / security patch must not be
+# older than the values the keyblobs on /metadata were created with, otherwise
+# KeyMint refuses to unwrap the DEK (keymaster -38/-33). Guarded on the product
+# name so lineage_steppe keeps the real PLATFORM_SECURITY_PATCH.
+ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
+PLATFORM_VERSION := 99.87.36
+PLATFORM_VERSION_LAST_STABLE := $(PLATFORM_VERSION)
+PLATFORM_SECURITY_PATCH := 2099-12-31
+BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
+endif
 
 # Sepolicy
 # sm8750 sepolicy_vndr is keyed by platform dir; canoe is the newest one (6.12 generation, has the demura HAL like the stock vendor)

@@ -5,6 +5,8 @@ LineageOS 24.0 (Android 17) device tree for the Redmi 17 5G, Snapdragon 4 Gen 5 
 > **Status: early development. Nothing has been built or booted yet.**
 > Everything below was checked statically (file-by-file comparison against the stock firmware dump, a local sepolicy compile, VINTF and Makefile reference checks). No ROM source has been synced and the bootloader is still locked, so there is no runtime evidence of any kind. Treat every "done" as "done on paper".
 
+> **TWRP branch:** this tree also carries everything needed to build TWRP, on branch `A17-TWRP-recovery` (`lunch twrp_steppe-eng`, `mka recoveryimage`). Every TWRP flag, the recovery fstab, the product makefile, the TWRP local manifest, the build/flash steps and what is still missing are documented in **[README-TWRP.md](README-TWRP.md)**.
+
 > **Android 17 branch:** `WfdCommon.jar` is the stock A17 jar and needs no patch (it already has the 4-argument `ExtendedRemoteDisplay.listen()` the A17 framework calls). `libprotobuf-cpp-full-6.33.5`, `libaudiobase` and the audio/graphics V5/V7 AIDL types are expected from the Android 17 AOSP base. `lineage_steppe.mk` build fingerprint is derived from the stock version string, not read from a running Android 17 phone.
 
 ## Device

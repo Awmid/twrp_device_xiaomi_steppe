@@ -1,0 +1,47 @@
+# Android fstab file - TWRP branch (steppe / Redmi 17 5G, malabar)
+#
+# This is TARGET_RECOVERY_FSTAB on the "A17 TWRP recovery" branch, so it becomes
+# /system/etc/recovery.fstab inside the recovery ramdisk and is what TWRP reads.
+# The AOSP first-stage fstab (rootdir/etc/fstab.qcom) is unchanged and stays the
+# one device.mk installs into the vendor_boot ramdisk.
+#
+# Sources, entry by entry:
+#   - the stock OS4.0.6.0.XAVMIXM recovery ramdisk (/system/etc/recovery.fstab)
+#   - rootdir/etc/fstab.qcom (the partition set and mount points this device uses)
+# The stock recovery list carries an ext4 *and* an erofs line per logical
+# partition, plus /cache on the `rescue` partition; both are kept here because
+# TWRP probes the pairs and the Lineage images are erofs only.
+#
+# <src>  <mnt_point>  <type>  <mnt_flags and options>  <fs_mgr_flags>
+system                                                    /system                 ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta_system,logical,first_stage_mount,avb_keys=/avb/q-gsi.avbpubkey:/avb/r-gsi.avbpubkey:/avb/s-gsi.avbpubkey:/avb/t-gsi.avbpubkey:/avb/u-gsi.avbpubkey:/avb/v-gsi.avbpubkey:/avb/w-gsi.avbpubkey
+system                                                    /system                 erofs   ro                                                          wait,slotselect,avb=vbmeta_system,logical,first_stage_mount,avb_keys=/avb/q-gsi.avbpubkey:/avb/r-gsi.avbpubkey:/avb/s-gsi.avbpubkey:/avb/t-gsi.avbpubkey:/avb/u-gsi.avbpubkey:/avb/v-gsi.avbpubkey:/avb/w-gsi.avbpubkey
+system_ext                                                /system_ext             ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta_system,logical,first_stage_mount
+system_ext                                                /system_ext             erofs   ro                                                          wait,slotselect,avb=vbmeta_system,logical,first_stage_mount
+product                                                   /product                ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta_system,logical,first_stage_mount
+product                                                   /product                erofs   ro                                                          wait,slotselect,avb=vbmeta_system,logical,first_stage_mount
+vendor                                                    /vendor                 ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta,logical,first_stage_mount
+vendor                                                    /vendor                 erofs   ro                                                          wait,slotselect,avb=vbmeta,logical,first_stage_mount
+vendor_dlkm                                               /vendor_dlkm            ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta,logical,first_stage_mount
+vendor_dlkm                                               /vendor_dlkm            erofs   ro                                                          wait,slotselect,avb=vbmeta,logical,first_stage_mount
+system_dlkm                                               /system_dlkm            ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta,logical,first_stage_mount
+system_dlkm                                               /system_dlkm            erofs   ro                                                          wait,slotselect,avb=vbmeta,logical,first_stage_mount
+odm                                                       /odm                    ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta,logical,first_stage_mount
+odm                                                       /odm                    erofs   ro                                                          wait,slotselect,avb=vbmeta,logical,first_stage_mount
+mi_ext                                                    /mnt/vendor/mi_ext      ext4    ro,barrier=1,discard                                        wait,slotselect,avb=vbmeta,logical,first_stage_mount,nofail
+mi_ext                                                    /mnt/vendor/mi_ext      erofs   ro                                                          wait,slotselect,avb=vbmeta,logical,first_stage_mount,nofail
+/dev/block/by-name/boot                                   /boot                   emmc    defaults                                                    slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/init_boot                              /init_boot              emmc    defaults                                                    slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/vendor_boot                            /vendor_boot            emmc    defaults                                                    slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/dtbo                                   /dtbo                   emmc    defaults                                                    slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/recovery                               /recovery               emmc    defaults                                                    slotselect,avb=vbmeta,first_stage_mount
+/dev/block/by-name/metadata                               /metadata               f2fs    noatime,nosuid,nodev,discard                                wait,check,formattable,first_stage_mount
+/dev/block/bootdevice/by-name/userdata                    /data                   f2fs    noatime,nosuid,nodev,discard,reserve_root=32768,resgid=1065,fsync_mode=nobarrier,inlinecrypt  latemount,wait,check,formattable,fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0,keydirectory=/metadata/vold/metadata_encryption,metadata_encryption=aes-256-xts:wrappedkey_v0,quota,reservedsize=128M,sysfs_path=/sys/devices/platform/soc/4804000.ufshc,checkpoint=fs
+/dev/block/by-name/misc                                   /misc                   emmc    defaults                                                    defaults
+/dev/block/bootdevice/by-name/persist                     /mnt/vendor/persist     ext4    noatime,nosuid,nodev,barrier=1                              wait
+/dev/block/bootdevice/by-name/rescue                      /cache                  ext4    nosuid,noatime,nodev,barrier=1                              wait
+/devices/platform/soc/4784000.sdhci/mmc_host*             /storage/sdcard1        vfat    nosuid,nodev                                                wait,voldmanaged=sdcard1:auto,encryptable=footer
+/devices/platform/soc/*.hsusb/*.dwc3/xhci-hcd.*.auto*     /storage/usbotg         vfat    nosuid,nodev                                                wait,voldmanaged=usbotg:auto
+/dev/block/bootdevice/by-name/modem                       /vendor/firmware_mnt    vfat    ro,uid=1000,gid=1000,dmask=227,fmask=337,context=u:object_r:firmware_file:s0   wait,slotselect
+/dev/block/bootdevice/by-name/dsp                         /vendor/dsp             ext4    ro,nosuid,nodev,barrier=1                                   wait,slotselect
+/dev/block/bootdevice/by-name/bluetooth                   /vendor/bt_firmware     vfat    ro,shortname=lower,uid=1002,gid=3002,dmask=227,fmask=337,context=u:object_r:bt_firmware_file:s0  wait,slotselect
+/dev/block/bootdevice/by-name/qmcs                        /mnt/vendor/qmcs        vfat    noatime,nosuid,nodev,context=u:object_r:vendor_qmcs_file:s0 wait,check,formattable

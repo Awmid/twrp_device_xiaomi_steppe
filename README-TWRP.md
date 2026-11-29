@@ -1,0 +1,395 @@
+# TWRP for the Redmi 17 5G (`steppe`) — branch `A17 TWRP recovery`
+
+Working notes for the TWRP variant of the `steppe` device tree (LineageOS 24.0 / Android 17,
+Snapdragon 4 Gen 5 `SM4850`, platform `malabar`).
+
+> **Branch name.** The branch was requested as `A17 TWRP recovery`. Git refuses spaces in ref
+> names (`git check-ref-format` → `fatal: 'A17 TWRP recovery' is not a valid branch name`),
+> so the branch is **`A17-TWRP-recovery`**. It is the same name with the spaces replaced by
+> dashes.
+
+> **Status: nothing has been built or flashed.** Every change below was made from the stock
+> dump (`steppe_a17_dump`, `OS4.0.6.0.XAVMIXM`), the AOSP build rules and the current TWRP
+> reference trees. There is no compiled `recovery.img` and no runtime evidence of any kind.
+> Treat every "done" here as "done on paper" — exactly like the main `README.md`.
+
+---
+
+## 1. What this branch is
+
+`lineage-24.0` stays a LineageOS device tree. This branch adds the pieces needed to build
+**TWRP** from the same tree:
+
+| Lunch target | Build command | Result |
+|---|---|---|
+| `twrp_steppe-eng` (or `-userdebug`) | `mka recoveryimage` | `out/target/product/steppe/recovery.img` (TWRP) |
+| `lineage_steppe-userdebug` | `mka` | normal LineageOS ROM, unaffected |
+
+The two other branches (`lineage-24.0`, `lineage-23.2-undone`, plus local `main`/`temp-backup`)
+were **not** touched: this branch was created from `lineage-24.0` and every commit landed on
+`A17-TWRP-recovery` only.
+
+---
+
+## 2. The stock recovery, verified (this is what the branch has to match)
+
+Checked directly on `recovery.img` / `boot.img` / `vendor_boot.img` from the `OS4.0.6.0.XAVMIXM`
+dump:
+
+| Property | Stock value | Why it matters for TWRP |
+|---|---|---|
+| `recovery.img` size | 104857600 B (100 MiB, `0x6400000`) | matches `BOARD_RECOVERYIMAGE_PARTITION_SIZE` |
+| Boot image | Android bootimg, **header version 4**, header size 1584 | `BOARD_MKBOOTIMG_ARGS` already carries `--header_version 4` |
+| Kernel in recovery | **kernel_size = 0 (empty)** | the bootloader takes the kernel from `boot`/`vendor_boot` and only the ramdisk from `recovery` |
+| Ramdisk | 24302865 B, **lz4-l** | `BOARD_RAMDISK_USE_LZ4 := true` is already correct |
+| cmdline | empty | no `skip_initramfs`, no extra args needed |
+| Signature | AVBv2 | `BOARD_AVB_ENABLE` + the `BOARD_AVB_RECOVERY_*` keys already set |
+| Ramdisk content | `init.recovery.qcom.rc`, empty `init.recovery.hardware.rc`, `system/etc/recovery.fstab`, `miui.factoryreset.{rc,fstab}`, 6 audio `*.ko` in `vendor/lib/modules` | the recovery ramdisk is a normal AOSP recovery ramdisk, so TWRP's own ramdisk fits the same slot |
+| Slot layout | `recovery_a` **and** `recovery_b` (`partition-type:recovery_a/b:raw`, `0x6400000` each) | a dedicated recovery partition exists, `BOARD_USES_RECOVERY_AS_BOOT` must stay **unset** |
+
+Other device facts this branch relies on (all from the dump / existing tree):
+
+| Fact | Value | Used by |
+|---|---|---|
+| Backlight | `/sys/class/backlight/panel0-backlight/brightness` (stock recovery writes 200), `max_brightness` exists | `TW_BRIGHTNESS_PATH`, `TW_DEFAULT_BRIGHTNESS` |
+| Touch | Xiaomi `hbtp` stack, `hbtp_input` + `hbtp_vm` device nodes | `TW_INPUT_BLACKLIST := "hbtp_vm"` |
+| KeyMint (AIDL) | `vendor/bin/hw/android.hardware.security.keymint-service-qti` (+ `-spu-qti`), libs `libqtikeymint.so`, `libkeymasterdeviceutils.so`, `libkeymasterutils.so` | decryption (not wired into the ramdisk yet, see §7) |
+| Gatekeeper | `vendor/bin/hw/android.hardware.gatekeeper-service-qti` | decryption (§7) |
+| Weaver / Secure Element | `weaver-service.thales`, `weaver-service-spu-qti`, `secure_element-service-tms` | `TW_INCLUDE_OMAPI` |
+| Qualcomm TEE daemon | `vendor/bin/qseecomd` | decryption (§7) |
+| Vibrator | `vendor.qti.hardware.vibrator.service` | not configured yet (see §9) |
+| `/data` encryption (ROM fstab) | `fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized+wrappedkey_v0`, `metadata_encryption=aes-256-xts:wrappedkey_v0`, `keydirectory=/metadata/vold/metadata_encryption` | `TW_USE_FSCRYPT_POLICY := 2`, `TW_INCLUDE_FBE_METADATA_DECRYPT` |
+| Recovery kernel modules | `BOARD_VENDOR_RAMDISK_RECOVERY_KERNEL_MODULES_LOAD` already points at `modules/vendor_boot/modules.load.recovery` (~250 modules) | TWRP's ramdisk gets the display/UFS/touch modules it needs |
+
+Note the `/data` line difference: the **stock recovery fstab** uses the older
+`fileencryption=ice,wrappedkey`, while the **stock vendor fstab** (and this tree's
+`rootdir/etc/fstab.qcom`) use the newer `…:v2+inlinecrypt_optimized+wrappedkey_v0` +
+`metadata_encryption`. The ROM is what actually created the userdata, so the TWRP fstab uses
+the ROM string. If decryption misbehaves, that line is the first thing to compare.
+
+---
+
+## 3. What was changed on this branch
+
+### 3.1 `BoardConfig.mk` — new `# TWRP` section
+
+Everything is inside a clearly marked block after `# Recovery`; nothing existing was removed.
+
+| Change | Reason |
+|---|---|
+| `TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fstab` (was `rootdir/etc/fstab.qcom`) | TWRP reads the recovery fstab; the new file carries the partition set it needs (see 3.2). The AOSP **first-stage** fstab installed by `device.mk` stays `rootdir/etc/fstab.qcom` and is untouched. |
+| `TARGET_OTA_ASSERT_DEVICE := steppe,steppe_global` | lets recovery/OTA assert the device instead of flashing anything |
+| `TW_INCLUDE_CRYPTO`, `TW_INCLUDE_CRYPTO_FBE`, `TW_INCLUDE_FBE_METADATA_DECRYPT`, `TW_USE_FSCRYPT_POLICY := 2` | FBE v2 + metadata encryption, matching the verity of the stock fstab |
+| `TW_INCLUDE_OMAPI := true` | stock has a Thales secure element + two weaver HALs |
+| `TW_THEME := portrait_hdpi`, `TW_STATUS_ICONS_ALIGN := center` | 1080p-class portrait panel; theme choice only |
+| `TW_BRIGHTNESS_PATH`, `TW_MAX_BRIGHTNESS := 2047`, `TW_DEFAULT_BRIGHTNESS := 200`, `TW_SCREEN_BLANK_ON_BOOT` | the stock recovery already writes that exact backlight node with value 200 |
+| `TW_INPUT_BLACKLIST := "hbtp_vm"` | hide the Xiaomi virtual-mouse input node, otherwise TWRP's cursor jumps |
+| `TW_INCLUDE_REPACKTOOLS`, `TW_INCLUDE_RESETPROP`, `TW_INCLUDE_LIBRESETPROP`, `TW_INCLUDE_LPTOOLS`, `TW_INCLUDE_LPDUMP`, `TW_INCLUDE_7ZA`, `TW_INCLUDE_ZSTD`, `TW_USE_DMCTL` | standard TWRP tools (image repacking, `resetprop`, logical partitions) |
+| `TW_INCLUDE_FASTBOOTD := true` | `fastbootd` in recovery (needed for logical partitions) |
+| `TW_HAS_EDL_MODE := true`, `TW_EXCLUDE_TWRPAPP := true` | Qualcomm EDL reboot entry; no official TWRP app in this build |
+| `RECOVERY_SDCARD_ON_DATA := true`, `BOARD_HAS_LARGE_FILESYSTEM := true`, `TW_INCLUDE_NTFS_3G`, `TW_INCLUDE_FUSE_EXFAT`, `TW_INCLUDE_FUSE_NTFS`, `TARGET_USES_MKE2FS` | internal storage on `/data`, >2 GiB filesystems, NTFS/exFAT sticks, mke2fs for formatting |
+| `TARGET_USES_LOGD := true`, `TWRP_INCLUDE_LOGCAT := true` | recovery logs (`/tmp/recovery.log`, logcat) |
+| `TARGET_RECOVERY_QCOM_RTC_FIX`, `TW_EXTRA_LANGUAGES`, `TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID` | Qualcomm RTC offset, translations, stable device id |
+| `TW_DEVICE_VERSION := steppe-A17-0.1` | shown on the TWRP splash |
+| `ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)` block: `PLATFORM_VERSION := 99.87.36`, `PLATFORM_SECURITY_PATCH := 2099-12-31`, `BOOT_SECURITY_PATCH := …` | standard TWRP trick so the recovery's declared platform/SPL is never older than the keyblobs on `/metadata` (KeyMint then refuses to unwrap the DEK, `-38`/`-33`). **Guarded by product name** so `lineage_steppe` keeps the real, stock-pinned values. |
+
+Deliberately **not** changed in `BoardConfig.mk`:
+
+* `BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE := true` — correct for this device, the stock
+  `recovery.img` really has an empty kernel (see §2). AOSP's `build/make/core/Makefile` makes
+  `BOARD_RECOVERY_MKBOOTIMG_ARGS` default to `BOARD_MKBOOTIMG_ARGS`, so the recovery image keeps
+  `--header_version 4`.
+* `AB_OTA_PARTITIONS` — `recovery` and all firmware partitions stay out, as in `README.md`.
+* `BOARD_VENDOR_RAMDISK_RECOVERY_KERNEL_MODULES_LOAD` — already present, TWRP benefits from it.
+* sepolicy, AVB keys/rollback indexes, kernel/DTB/DTBO paths, super partition sizes.
+
+### 3.2 `recovery.fstab` — new file (TWRP recovery fstab)
+
+Structurally the stock `recovery.fstab` (from the stock recovery ramdisk) merged with this tree's
+`rootdir/etc/fstab.qcom`:
+
+* every logical partition has an **ext4 + erofs pair** (`system`, `system_ext`, `product`,
+  `vendor`, `vendor_dlkm`, `system_dlkm`, `odm`, plus `mi_ext` with `nofail`) — the stock recovery
+  list also carried both, and TWRP probes the pair;
+* `/cache` on the `rescue` partition (as in the stock recovery fstab), which is where this device
+  keeps its cache;
+* `/boot`, `/init_boot`, `/vendor_boot`, `/dtbo`, `/recovery`, `/misc` as raw `emmc` entries so
+  TWRP can back up / flash them;
+* `/metadata` (f2fs) and `/data` (f2fs with the full `fileencryption`/`metadata_encryption` set);
+* `persist`, `modem`/`dsp`/`bluetooth`/`qmcs` firmware mounts, `sdcard1` and `usbotg` with
+  `voldmanaged` (same device paths as `fstab.qcom`);
+* the `avb=`/`slotselect`/`logical` flags are kept as information for TWRP's fstab parser.
+
+### 3.3 `twrp_steppe.mk` — new product
+
+TWRP's product prefix is `twrp_` (the AOSP/Lineage `omni_`-era trees are long gone; the
+`platform_manifest_twrp_aosp` README states "device makefile … should use the `twrp` prefix").
+
+* inherits `base.mk`, `core_64_bit_only.mk`, `emulated_storage.mk`;
+* inherits `virtual_ab_ota.mk` + `virtual_ab_ota/compression.mk` (same A/B scheme as `device.mk`);
+* `inherit-product-if-exists` for `vendor/twrp/config/common.mk` and
+  `vendor/xiaomi/steppe/steppe-vendor.mk` — so `lunch` still works in a plain Lineage tree, and the
+  product picks up the vendor blobs (display/gralloc, keymint, gatekeeper, weaver, boot HAL) when
+  the vendor repo is present;
+* `PRODUCT_PACKAGES += init.recovery.qcom.rc` — `device.mk` installs that module for the Lineage
+  product; the TWRP product needs its own copy of the line (it is a `prebuilt_etc`, `recovery: true`,
+  from `rootdir/Android.bp`);
+* device identity (`PRODUCT_NAME := twrp_steppe`, device/brand/model/manufacturer), API levels
+  (`PRODUCT_SHIPPING_API_LEVEL := 36`, `PRODUCT_TARGET_VNDK_VERSION := 36`, same as `device.mk`),
+  `PRODUCT_USE_DYNAMIC_PARTITIONS := true`, `PRODUCT_SOONG_NAMESPACES += device/xiaomi/steppe`,
+  `PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false` (4K-page prebuilts, same as the reference trees);
+* a guarded `find-copy-subdir-files` of `recovery/root` → `recovery/root`, so a ramdisk overlay can
+  be dropped in later without touching the makefile again (the directory does not exist yet,
+  see §7).
+
+### 3.4 `twrp.dependencies` — new file
+
+Same single dependency as `lineage.dependencies` (`hardware/xiaomi`), named the way TWRP expects.
+
+### 3.5 `AndroidProducts.mk`
+
+`twrp_steppe.mk` is added to `PRODUCT_MAKEFILES`, and `twrp_steppe-userdebug` /
+`twrp_steppe-eng` to `COMMON_LUNCH_CHOICES`. Existing Lineage entries are unchanged.
+
+### 3.6 `local_manifests/steppe-twrp.xml` — new file
+
+An **add-on** manifest, used together with the existing `steppe.xml` (which defines the `awmid`
+remote and the device/kernel/vendor projects):
+
+* `<remove-project name="LineageOS/android_bootable_recovery" />`;
+* `bootable/recovery` ← `TWRP-Test/android_bootable_recovery`, branch `twrp-16.0`;
+* `vendor/twrp` ← `TWRP-Test/android_vendor_twrp`, branch `twrp-16.0`.
+
+The file header documents both supported build routes (see §4) and why `twrp-16.0` is used.
+
+### 3.7 `README.md`
+
+One added paragraph pointing at this file. Nothing else in `README.md` was edited.
+
+---
+
+## 4. Building
+
+There is **no Android 17 branch of TWRP yet.** The newest published branches are
+`twrp-16.0` (`android16.0.0_r1`) in `TWRP-Test/platform_manifest_twrp_aosp` and
+`TWRP-Test/android_vendor_twrp`; there is no `twrp-17`. That is still a reasonable base here
+because the stock Android 17 firmware ships an **Android 16 vendor partition** (vendor API 36) and
+the same GKI `android16-6.12` kernel branch — TWRP is built against the recovery/vendor side, not
+the framework. If/when `twrp-17` appears, switch the branch in
+`local_manifests/steppe-twrp.xml`.
+
+### Route A — LineageOS 24.0 tree + TWRP repos (recommended)
+
+The vendor blob makefile (`vendor/xiaomi/steppe/steppe-vendor.mk`, ~500 modules) references
+`hardware/qcom-caf/*`, `vendor/qcom/opensource/*` and the qcom sepolicy repos. Those all come with
+a normal Lineage 24.0 sync, so building TWRP **inside the Lineage tree** is the least fragile way.
+
+```bash
+# 1. normal Lineage 24.0 init + this device's manifest (see local_manifests/steppe.xml)
+repo init -u https://github.com/LineageOS/android.git -b lineage-24.0
+mkdir -p .repo/local_manifests
+curl -L -o .repo/local_manifests/steppe.xml \
+  https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/lineage-24.0/local_manifests/steppe.xml
+curl -L -o .repo/local_manifests/steppe-twrp.xml \
+  https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/A17-TWRP-recovery/local_manifests/steppe-twrp.xml
+repo sync -c -j8
+
+# 2. put the device tree on the TWRP branch
+git -C device/xiaomi/steppe fetch origin A17-TWRP-recovery
+git -C device/xiaomi/steppe checkout A17-TWRP-recovery
+
+# 3. build the recovery image
+. build/envsetup.sh
+lunch twrp_steppe-eng
+mka recoveryimage
+# -> out/target/product/steppe/recovery.img
+```
+
+### Route B — TWRP minimal manifest
+
+```bash
+repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0
+# copy the <project> entries of local_manifests/steppe.xml into .repo/local_manifests/
+# (device/kernel/vendor on their own branches, hardware/xiaomi from LineageOS), plus
+# steppe-twrp.xml is NOT needed here: the minimal manifest already is TWRP.
+repo sync -c -j8
+export ALLOW_MISSING_DEPENDENCIES=true
+. build/envsetup.sh
+lunch twrp_steppe-eng
+mka recoveryimage
+```
+
+`ALLOW_MISSING_DEPENDENCIES=true` is the documented TWRP requirement for the minimal manifest;
+it is **not** set in `BoardConfig.mk` so Lineage builds on this branch are not silently weakened.
+
+Expected first-build failures (the same list the main `README.md` predicts for a ROM build):
+full sepolicy compile, `check_vintf`, EROFS sizes, and possibly missing blob dependencies that the
+minimal manifest does not provide (use Route A if that happens).
+
+---
+
+## 5. Flashing (do not flash first)
+
+The device is A/B with a **real** `recovery_a`/`recovery_b` partition, unlocked bootloader,
+`anti:1`, and stock rollback indexes pinned in `BoardConfig.mk`.
+
+1. **Back up the stock images first** (the dump already has `recovery.img`, `boot.img`,
+   `vendor_boot.img`, `init_boot.img`, `dtbo.img` from `OS4.0.6.0.XAVMIXM`).
+2. **Boot, don't flash:**
+   ```bash
+   fastboot boot recovery.img
+   ```
+   This works only if the bootloader allows `fastboot boot` (it does on this device's
+   `fastboot getvar all` dump; re-check after any firmware update).
+3. Only once TWRP boots and can mount everything:
+   ```bash
+   fastboot flash recovery_a recovery.img
+   # recovery_b stays stock on purpose until recovery_a is proven
+   ```
+4. `recovery` is **not** in `AB_OTA_PARTITIONS`, so a ROM/OTA never overwrites it — that safety
+   property is kept on this branch.
+5. AVB: the image is signed with AOSP test keys / `--flags 3` (verification disabled) like the rest
+   of the tree. `fastboot boot` may still refuse on a locked bootloader; the phone is unlocked.
+6. **Never** flash firmware images from a different build (`abl`, `xbl`, `xbl_config`, `modem`…);
+   `anti:1` plus the pinned rollback indexes are the safety net.
+
+---
+
+## 6. What the first boot should verify
+
+| Check | Expectation |
+|---|---|
+| Display | TWRP UI at the native panel resolution, `portrait_hdpi`, no offset |
+| Brightness | slider works via `panel0-backlight/brightness` (values 0…2047) |
+| Touch | works; the cursor does **not** jump (that would mean `hbtp_vm` needs to stay blacklisted) |
+| Partitions | `system`, `vendor`, `product`, `system_ext`, `odm`, `vendor_dlkm`, `system_dlkm` mount (erofs) |
+| `/metadata` | mounts (f2fs) |
+| `/data` | mounts **decrypted** — this is the hard one, see §7 |
+| storage | internal storage (`/data/media`) visible, USB-OTG and microSD visible if present |
+| USB | adb + MTP + sideload work, `fastbootd` starts |
+| slots | current slot is read; switching slots needs the boot HAL (`boot-service.qti`), see §8 |
+| backup | at least boot/vendor_boot/init_boot/dtbo can be backed up |
+
+---
+
+## 7. Decryption — what works today and what is missing
+
+Configured now (build-time only): `TW_INCLUDE_CRYPTO`, `TW_INCLUDE_CRYPTO_FBE`,
+`TW_INCLUDE_FBE_METADATA_DECRYPT`, `TW_USE_FSCRYPT_POLICY := 2`, `TW_INCLUDE_OMAPI`, the
+platform-version/SPL pinning block, and the `/data` + `/metadata` entries in `recovery.fstab`.
+
+**Still missing, and required for the password/PIN to actually decrypt `/data`:** the recovery
+ramdisk has to contain the Qualcomm security stack and its libs. TWRP does not pull vendor blobs
+into the recovery ramdisk by itself. The verified paths in this device's vendor repo are:
+
+```
+vendor/bin/hw/android.hardware.security.keymint-service-qti    (AIDL KeyMint)
+vendor/bin/hw/android.hardware.gatekeeper-service-qti          (AIDL Gatekeeper)
+vendor/bin/qseecomd                                           (TEE daemon)
+vendor/lib64/libqtikeymint.so
+vendor/lib64/libkeymasterdeviceutils.so
+vendor/lib64/libkeymasterutils.so
+vendor/etc/vintf/manifest/android.hardware.security.keymint4-service-qti.xml
+vendor/etc/init/android.hardware.security.keymint-service-qti.rc
+```
+
+Recommended next step (mirrors the `sm8650/sm8850` TWRP trees): create a `recovery/root/` overlay
+in this repo (the copy is already wired in `twrp_steppe.mk`) with
+
+```
+recovery/root/system/bin/qseecomd
+recovery/root/system/bin/android.hardware.security.keymint-service-qti
+recovery/root/system/bin/android.hardware.gatekeeper-service-qti
+recovery/root/system/lib64/libqtikeymint.so …
+recovery/root/system/etc/vintf/manifest/*.xml
+recovery/root/init.recovery.qcom.rc   # start qseecomd + keymint + gatekeeper on `on init`,
+                                      # after /vendor and /metadata are mounted
+```
+
+(`vendor/bin`/`vendor/lib64` content goes to `system/bin`/`system/lib64` in the recovery ramdisk,
+as the TWRP docs for Android 10+ require.) The binaries' `DT_NEEDED` list has to be satisfied
+inside the ramdisk — use `ldcheck`/`readelf -d` on a real build, not guesses.
+
+Notes:
+
+* The 2099 security-patch block exists because the keyblob on `/metadata` was created by an
+  Android 17 ROM; a recovery that claims an older SPL gets `keymaster -38`.
+* If unwrap still fails, try the legacy `android.hardware.keymaster@4.0-service-qti` blob too —
+  `libqtikeymint.so` still links `android.hardware.keymaster@4.0/4.1` (see the vendor `Android.bp`).
+* Do **not** enable `BOARD_USES_QCOM_FBE_DECRYPTION` unless `device/qcom/twrp-common`
+  (`qcom_decrypt_fbe`) is added to the source tree; with the AIDL KeyMint stack it is not needed
+  (the current TWRP reference trees do not set it either).
+
+---
+
+## 8. Boot slots (`bootctrl`)
+
+TWRP can only switch/repair slots through a boot control HAL. Two options, both outside this
+tree today:
+
+* the vendored AIDL HAL: `android.hardware.boot-service.qti` (present in
+  `vendor_xiaomi_steppe/Android.bp`, `proprietary/vendor/bin/hw/android.hardware.boot-service.qti`),
+  wired into the recovery ramdisk the same way as the KeyMint HAL; or
+* Lineage's `hardware/qcom-caf/bootctrl` implementation, if it grows a `*.recovery` module for
+  `malabar` (its BoardConfig fragment already adds `hardware/qcom-caf/bootctrl` to the Soong
+  namespaces).
+
+Until one of them is in the image, flashing goes to the **active** slot only (which is what
+`fastboot flash recovery_a` does anyway) and "reboot to other slot" is unavailable.
+
+---
+
+## 9. Known gaps / untested
+
+* **No build, no boot.** Nothing here has been compiled.
+* **`TW_MAX_BRIGHTNESS := 2047`** is the usual Xiaomi value; confirm against
+  `/sys/class/backlight/panel0-backlight/max_brightness` on the device and adjust.
+* **`TW_FRAMERATE`** is not set (the panel refresh rate is unverified); add it if touch feels laggy.
+* **Haptics** is not configured. The device uses `vendor.qti.hardware.vibrator.service`; if the
+  vibrator is wanted in TWRP, add `TW_SUPPORT_INPUT_AIDL_HAPTICS` (+ `_FQNAME`) once the interface
+  name is confirmed from the vendor manifest.
+* **`/mi_ext`, `/cache` (rescue) and the firmware mounts** are in `recovery.fstab` but were not
+  verified on a running device; they are all `nofail`-able except `/cache`.
+* **VINTF/`ro.*` props** inside the recovery ramdisk are TWRP's, not the ROM's — do not be
+  surprised by `check_vintf` noise in recovery logs.
+* **`recovery/root` does not exist yet** (empty overlay hook only, see §7).
+* **`hardware/xiaomi` timing**: `twrp.dependencies`/`local_manifests` keep pulling it; TWRP does
+  not need the Java/AIDL parts, only what the blobs link.
+* The Lineage product on this branch is expected to still build (no global variables were
+  changed); that has not been verified either.
+
+---
+
+## 10. Reference trees used for the TWRP conventions
+
+* `TWRP-Test/platform_manifest_twrp_aosp` (`twrp-16.0`), `TWRP-Test/android_vendor_twrp`
+  (`twrp-16.0`) — branch names, `twrp_<device>` product naming, `mka recoveryimage`,
+  `ALLOW_MISSING_DEPENDENCIES=true`.
+* `TWRP-Test/twrp_device_xiaomi_sm8850` (`twrp-16.0`) — current Xiaomi/Qualcomm TWRP tree:
+  `TW_*` set, crypto pins, `recovery.fstab` shape, `device.mk` inherits,
+  `PRODUCT_CHECK_PREBUILT_MAX_PAGE_SIZE := false`, `TW_INPUT_BLACKLIST := "hbtp_vm"`,
+  `TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"`.
+* `sekaiacg/android_device_xiaomi_fuxi_TWRP` (`android-14`) and
+  `JonesqPacMan/android_device_xiaomi_rothko_twrp` (`twrp-14.1_a16`) — `twrp_<device>.mk` layout,
+  recovery overlay handling, display/crypto flags.
+* `Just-TWRP/android_device_qcom_twrp-common` — why `qcom_decrypt*` is only needed for the older
+  `BOARD_USES_QCOM_FBE_DECRYPTION` path.
+
+---
+
+## 11. Commit on this branch
+
+One commit, `A17 TWRP recovery: add the TWRP bits to the steppe tree`, containing:
+
+```
+BoardConfig.mk                      TWRP section (crypto/display/tools/fstab/SPL pins)
+recovery.fstab                      new, TWRP recovery fstab
+twrp_steppe.mk                      new, twrp_steppe product
+twrp.dependencies                   new, TWRP dependency file
+AndroidProducts.mk                  + twrp_steppe product and lunch choices
+local_manifests/steppe-twrp.xml     new, TWRP add-on manifest (recovery-twrp + vendor/twrp)
+README-TWRP.md                      this file
+README.md                           + one paragraph pointing here
+```
+
+`lineage-24.0`, `lineage-23.2-undone`, `main` and `temp-backup` were not modified.
