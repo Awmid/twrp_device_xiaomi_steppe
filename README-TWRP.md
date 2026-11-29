@@ -416,3 +416,10 @@ Hosted-runner limits: 4 vCPU / 16 GB RAM, 6 h job limit. A recovery-only TWRP bu
 `tools/twrp-build.sh` now prints `build/release/release_configs` and tries `trunk_staging`, `bp2a`,
 `bp1a`, `ap4a`, `ap3a` in that order (`LUNCH_RELEASE=<x>` overrides). The valid name found is printed as
 `lunched: ...` in `build.log`; once known, pin it in the script.
+
+### 13.2 Second CI result (2026-11-29)
+
+Release configs in the tree: `ap2a ap3a ap4a bp1a bp2a` (plus `eng root user userdebug`; there is no
+`trunk_staging`). `lunch` then died with `build/envsetup.sh: BUILD_VAR_CACHE_READY: unbound variable`
+because `tools/twrp-build.sh` re-enabled `set -u` after sourcing `envsetup.sh`. `set -u` now stays off
+after sourcing. Expected lunch name: `twrp_steppe-bp2a-eng` (newest release config present).

@@ -24,7 +24,9 @@ rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe/"  
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
 
 export ALLOW_MISSING_DEPENDENCIES=true
-set +u; . build/envsetup.sh; set -u
+# build/envsetup.sh and lunch read unset variables (BUILD_VAR_CACHE_READY ...): keep `set -u` OFF from here on
+set +u
+. build/envsetup.sh
 # Android 15/16 lunch wants <product>-<release>-<variant>; the legacy <product>-<variant> form is rejected
 # ("Invalid lunch combo: twrp_steppe-eng"). Which release configs exist depends on the manifest branch, so
 # print them and try the common ones in order (override with LUNCH_RELEASE=...).
