@@ -193,7 +193,7 @@ device/kernel checkouts (the branch is not pushed):
 Manual equivalent: `repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0`,
 sync, put this repo at `device/xiaomi/steppe` and `device_xiaomi_steppe_kernel` at
 `device/xiaomi/steppe-kernel`, then `export ALLOW_MISSING_DEPENDENCIES=true`,
-`lunch twrp_steppe-eng`, `mka recoveryimage`. A TWRP-Test device tree for a sibling Xiaomi SoC
+`lunch twrp_steppe-<release>-eng` (`<release>` = `trunk_staging` or the build id, see below), `mka recoveryimage`. A TWRP-Test device tree for a sibling Xiaomi SoC
 (`YuKongA/twrp_device_xiaomi_sm8850`) builds on exactly this manifest, which is why it is the route.
 
 ### Route A (grafting twrp-16.0 `bootable/recovery` onto a Lineage 24.0 / Android 17 tree) — not supported
@@ -408,3 +408,11 @@ adds 12 GB zram swap, runs `tools/twrp-build.sh` with `CI=true`, uploads the art
 4. Failed run: read `build.log` / `error.log` in the artifact; the first real errors will be in there.
 
 Hosted-runner limits: 4 vCPU / 16 GB RAM, 6 h job limit. A recovery-only TWRP build should fit; it is untried.
+
+### 13.1 First CI result (2026-11-29)
+
+`repo sync` passed; `lunch twrp_steppe-eng` failed with "Invalid lunch combo ... must be of the form
+<product>-<release>-<variant>". Android 16 (twrp-16.0) needs the release in the name, so
+`tools/twrp-build.sh` now prints `build/release/release_configs` and tries `trunk_staging`, `bp2a`,
+`bp1a`, `ap4a`, `ap3a` in that order (`LUNCH_RELEASE=<x>` overrides). The valid name found is printed as
+`lunched: ...` in `build.log`; once known, pin it in the script.

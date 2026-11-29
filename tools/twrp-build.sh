@@ -25,7 +25,17 @@ rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_ker
 
 export ALLOW_MISSING_DEPENDENCIES=true
 set +u; . build/envsetup.sh; set -u
-lunch twrp_steppe-eng
+# Android 15/16 lunch wants <product>-<release>-<variant>; the legacy <product>-<variant> form is rejected
+# ("Invalid lunch combo: twrp_steppe-eng"). Which release configs exist depends on the manifest branch, so
+# print them and try the common ones in order (override with LUNCH_RELEASE=...).
+echo "release configs available:"; ls build/release/release_configs 2>/dev/null | sed 's/\.textproto$//' | tr '\n' ' '; echo
+LUNCHED=
+for rel in ${LUNCH_RELEASE:-} trunk_staging bp2a bp1a ap4a ap3a; do
+  [ -n "$rel" ] || continue
+  if lunch "twrp_steppe-$rel-eng"; then LUNCHED="twrp_steppe-$rel-eng"; break; fi
+done
+[ -n "$LUNCHED" ] || { echo "no valid lunch combo found, see the release config list above"; exit 1; }
+echo "lunched: $LUNCHED"
 mka -j"${JOBS:-$(nproc)}" recoveryimage
 ls -l out/target/product/steppe/recovery.img
 echo "Test with:  fastboot boot out/target/product/steppe/recovery.img   (do NOT flash recovery_a first)"
