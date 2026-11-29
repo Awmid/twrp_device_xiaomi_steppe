@@ -64,21 +64,18 @@ jobs:
           echo "=== DISK SPACE AFTER CLEANUP ==="
           df -h /
 
-      # Swap without using disk (zram), drop the preinstalled swapfile (same as storage-check.yml)
-      - name: Swap via zram
+
+      - name: Create disk swap
         run: |
           sudo swapoff -a || true
           sudo rm -f /swapfile
-          if sudo modprobe zram 2>/dev/null && [ -e /sys/block/zram0 ]; then
-            echo zstd | sudo tee /sys/block/zram0/comp_algorithm >/dev/null || true
-            echo 12G | sudo tee /sys/block/zram0/disksize >/dev/null
-            sudo mkswap /dev/zram0 && sudo swapon -p 100 /dev/zram0
-          else
-            echo "zram not available, falling back to a 4G swapfile on /"
-            sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-          fi
+          sudo fallocate -l 20G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
           free -g
           df -h / | tail -1
+
 
       - name: Checkout device tree (this branch)
         uses: actions/checkout@v4
