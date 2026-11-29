@@ -178,53 +178,36 @@ the same GKI `android16-6.12` kernel branch — TWRP is built against the recove
 the framework. If/when `twrp-17` appears, switch the branch in
 `local_manifests/steppe-twrp.xml`.
 
-### Route A — LineageOS 24.0 tree + TWRP repos (recommended)
+### Build route (use this one): TWRP minimal manifest, `twrp-16.0`
 
-The vendor blob makefile (`vendor/xiaomi/steppe/steppe-vendor.mk`, ~500 modules) references
-`hardware/qcom-caf/*`, `vendor/qcom/opensource/*` and the qcom sepolicy repos. Those all come with
-a normal Lineage 24.0 sync, so building TWRP **inside the Lineage tree** is the least fragile way.
-
-```bash
-# 1. normal Lineage 24.0 init + this device's manifest (see local_manifests/steppe.xml)
-repo init -u https://github.com/LineageOS/android.git -b lineage-24.0
-mkdir -p .repo/local_manifests
-curl -L -o .repo/local_manifests/steppe.xml \
-  https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/lineage-24.0/local_manifests/steppe.xml
-curl -L -o .repo/local_manifests/steppe-twrp.xml \
-  https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/A17-TWRP-recovery/local_manifests/steppe-twrp.xml
-repo sync -c -j8
-
-# 2. put the device tree on the TWRP branch
-git -C device/xiaomi/steppe fetch origin A17-TWRP-recovery
-git -C device/xiaomi/steppe checkout A17-TWRP-recovery
-
-# 3. build the recovery image
-. build/envsetup.sh
-lunch twrp_steppe-eng
-mka recoveryimage
-# -> out/target/product/steppe/recovery.img
-```
-
-### Route B — TWRP minimal manifest
+The TWRP product no longer inherits the ROM blob makefile and no longer includes the qcom
+sepolicy / VINTF / `hardware/*` pieces (they are guarded on `TARGET_PRODUCT` in `BoardConfig.mk`),
+so it builds on the small TWRP tree. `tools/twrp-build.sh` does everything and uses the **local**
+device/kernel checkouts (the branch is not pushed):
 
 ```bash
-repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0
-# copy the <project> entries of local_manifests/steppe.xml into .repo/local_manifests/
-# (device/kernel/vendor on their own branches, hardware/xiaomi from LineageOS), plus
-# steppe-twrp.xml is NOT needed here: the minimal manifest already is TWRP.
-repo sync -c -j8
-export ALLOW_MISSING_DEPENDENCIES=true
-. build/envsetup.sh
-lunch twrp_steppe-eng
-mka recoveryimage
+./tools/twrp-build.sh ~/twrp-src      # repo init/sync twrp-16.0, rsync local trees, lunch, mka recoveryimage
+# -> ~/twrp-src/out/target/product/steppe/recovery.img
 ```
+
+Manual equivalent: `repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0`,
+sync, put this repo at `device/xiaomi/steppe` and `device_xiaomi_steppe_kernel` at
+`device/xiaomi/steppe-kernel`, then `export ALLOW_MISSING_DEPENDENCIES=true`,
+`lunch twrp_steppe-eng`, `mka recoveryimage`. A TWRP-Test device tree for a sibling Xiaomi SoC
+(`YuKongA/twrp_device_xiaomi_sm8850`) builds on exactly this manifest, which is why it is the route.
+
+### Route A (grafting twrp-16.0 `bootable/recovery` onto a Lineage 24.0 / Android 17 tree) — not supported
+
+The earlier version of this file recommended it. It mixes an Android 16 recovery source with
+Android 17 platform libraries (libfs_mgr, libvold, minui, ...) and was never tried; do not use it
+unless Route B is impossible. `local_manifests/steppe-twrp.xml` is now the Route B manifest.
 
 `ALLOW_MISSING_DEPENDENCIES=true` is the documented TWRP requirement for the minimal manifest;
-it is **not** set in `BoardConfig.mk` so Lineage builds on this branch are not silently weakened.
+it is **not** set in `BoardConfig.mk`.
 
 Expected first-build failures (the same list the main `README.md` predicts for a ROM build):
 full sepolicy compile, `check_vintf`, EROFS sizes, and possibly missing blob dependencies that the
-minimal manifest does not provide (use Route A if that happens).
+minimal manifest does not provide.
 
 ---
 
@@ -393,3 +376,20 @@ README.md                           + one paragraph pointing here
 ```
 
 `lineage-24.0`, `lineage-23.2-undone`, `main` and `temp-backup` were not modified.
+
+## 12. Review fixes (2026-11-29, second commit)
+
+Found while validating the first commit against the dump and the TWRP minimal manifest:
+
+1. `BoardConfig.mk` had unconditional `include device/qcom/sepolicy_vndr/SEPolicy.mk` and the
+   `hardware/qcom-caf` / `hardware/xiaomi` VINTF matrices: hard `make` errors on the TWRP tree.
+   Now guarded to the Lineage product; `BoardConfigVendor.mk` include is `-include`.
+2. `twrp_steppe.mk` inherited `steppe-vendor.mk` (~500 modules, qcom-caf deps). Removed.
+3. `init.recovery.qcom.rc` was installed via the `prebuilt_etc` package into `/system/etc/init`;
+   stock and TWRP use the ramdisk root. Now copied to `recovery/root/init.recovery.qcom.rc`.
+4. The rc `insmod`s six modules from `/vendor/lib/modules` and mounts
+   `/vendor/etc/charger_fstab.qcom`; stock ships both in the recovery ramdisk, the first commit
+   shipped neither. Modules are copied from `steppe-kernel/modules/vendor_dlkm`, the fstab from the dump.
+5. `recovery.fstab`: removed `avb=` / `avb_keys=` flags (TWRP does not verify; key files are not in the ramdisk).
+6. `TARGET_RECOVERY_FSTAB` only points at `recovery.fstab` for `twrp_steppe`; `lineage_steppe` keeps `fstab.qcom`.
+7. `twrp.dependencies` emptied; manifest rewritten for the minimal manifest; `tools/twrp-build.sh` added.

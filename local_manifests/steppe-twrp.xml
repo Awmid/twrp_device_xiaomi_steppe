@@ -1,54 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  TWRP add-on manifest for Xiaomi steppe (Redmi 17 5G).
-  Branch: "A17 TWRP recovery" (git: A17-TWRP-recovery). See README-TWRP.md.
-
-  This file only swaps AOSP/Lineage recovery for TWRP. Use it TOGETHER with
-  local_manifests/steppe.xml: that file defines the "awmid" remote and the
-  device/kernel/vendor projects, and those stay on their lineage-24.0 branches.
-
-  Route A - LineageOS 24.0 tree (recommended: the vendor blob makefile needs the
-  hardware/qcom-caf, vendor/qcom/opensource and sepolicy projects that the
-  Lineage manifest already provides):
-
-    # in the synced tree
-    mkdir -p .repo/local_manifests
-    curl -L -o .repo/local_manifests/steppe.xml \
-      https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/lineage-24.0/local_manifests/steppe.xml
-    curl -L -o .repo/local_manifests/steppe-twrp.xml \
-      https://raw.githubusercontent.com/Awmid/device_xiaomi_steppe/A17-TWRP-recovery/local_manifests/steppe-twrp.xml
-    repo sync -c -j8
-    git -C device/xiaomi/steppe fetch origin A17-TWRP-recovery
-    git -C device/xiaomi/steppe checkout A17-TWRP-recovery
-    . build/envsetup.sh
-    lunch twrp_steppe-eng
-    mka recoveryimage
-
-  Route B - TWRP minimal manifest (small, but every Lineage-side HAL repo the
-  blob makefile references has to be added by hand):
+  Local manifest for building TWRP for Xiaomi steppe (Redmi 17 5G) on the TWRP MINIMAL manifest.
+  Branch: A17-TWRP-recovery (see README-TWRP.md). Use tools/twrp-build.sh, it sets all of this up.
 
     repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0
-    # twrp-16.0 is the newest published TWRP branch (android16.0.0_r1);
-    # there is no twrp-17 / Android 17 branch yet. Copy the <project> entries
-    # from steppe.xml into .repo/local_manifests/ as well, then:
+    cp steppe-twrp.xml .repo/local_manifests/
+    repo sync -c -j8
     export ALLOW_MISSING_DEPENDENCIES=true
-    . build/envsetup.sh
-    lunch twrp_steppe-eng
-    mka recoveryimage
+    . build/envsetup.sh && lunch twrp_steppe-eng && mka recoveryimage
+
+  twrp-16.0 is the newest published TWRP branch (there is no twrp-17). The minimal manifest already
+  contains bootable/recovery + vendor/twrp, so nothing is replaced here. Do NOT add
+  vendor/xiaomi/steppe or hardware/*: the TWRP product does not use them (see twrp_steppe.mk).
+
+  The device project below points at the A17-TWRP-recovery branch, which is LOCAL/UNPUSHED today.
+  Until it is pushed use tools/twrp-build.sh (it rsyncs the local trees over the synced ones).
 -->
 <manifest>
-  <remote name="twrp" fetch="https://github.com/TWRP-Test" />
+  <remote name="awmid" fetch="https://github.com/Awmid" />
 
-  <!-- TWRP replaces the AOSP/Lineage recovery source tree -->
-  <remove-project name="LineageOS/android_bootable_recovery" />
-  <project path="bootable/recovery"
-           name="android_bootable_recovery"
-           remote="twrp"
-           revision="twrp-16.0" />
+  <project path="device/xiaomi/steppe"
+           name="device_xiaomi_steppe"
+           remote="awmid"
+           revision="A17-TWRP-recovery" />
 
-  <!-- TWRP's build glue: TW_* handling, vendor/twrp/config/common.mk -->
-  <project path="vendor/twrp"
-           name="android_vendor_twrp"
-           remote="twrp"
-           revision="twrp-16.0" />
+  <project path="device/xiaomi/steppe-kernel"
+           name="device_xiaomi_steppe_kernel"
+           remote="awmid"
+           revision="lineage-24.0" />
 </manifest>

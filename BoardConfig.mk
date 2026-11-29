@@ -190,7 +190,11 @@ BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE := true
 # pairs for the logical partitions, /cache on `rescue`, usbotg/sdcard). The AOSP
 # first-stage fstab stays rootdir/etc/fstab.qcom, that is what device.mk installs
 # into the vendor_boot ramdisk.
+ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fstab
+else
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/fstab.qcom
+endif
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
 TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
@@ -282,13 +286,15 @@ PLATFORM_SECURITY_PATCH := 2099-12-31
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 endif
 
-# Sepolicy
+# Sepolicy (Lineage product only: device/qcom/sepolicy_vndr does not exist in the TWRP minimal manifest)
+ifeq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 # sm8750 sepolicy_vndr is keyed by platform dir; canoe is the newest one (6.12 generation, has the demura HAL like the stock vendor)
 TARGET_SEPOLICY_DIR := canoe
 include device/qcom/sepolicy_vndr/SEPolicy.mk
 
 # Steppe/Xiaomi vendor policy that the qcom + Lineage policy does not define (generated from the stock vendor_sepolicy.cil, see tools/gen_sepolicy_from_cil.py)
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
+endif
 
 # Security patch level
 VENDOR_SECURITY_PATCH := 2026-08-05
@@ -323,6 +329,7 @@ DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/vintf/vendor/manifest_malabar.xml
 # Stock vendor compatibility matrix (type="device")
 DEVICE_MATRIX_FILE := $(DEVICE_PATH)/vintf/compatibility_matrix.xml
 
+ifeq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += \
     hardware/qcom-caf/common/vendor_framework_compatibility_matrix.xml \
     hardware/xiaomi/vintf/xiaomi_framework_compatibility_matrix.xml
@@ -330,6 +337,7 @@ DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += \
 ODM_MANIFEST_SKUS := hcesim_dsds hcesim_ssss hcesimese_dsds hcesimese_ssss nonfc_dsds nonfc_ssss
 $(foreach sku,$(ODM_MANIFEST_SKUS), \
     $(eval ODM_MANIFEST_$(call to-upper,$(sku))_FILES := $(DEVICE_PATH)/vintf/odm/manifest_$(sku).xml))
+endif
 
 # Inherit the proprietary files
-include vendor/xiaomi/steppe/BoardConfigVendor.mk
+-include vendor/xiaomi/steppe/BoardConfigVendor.mk

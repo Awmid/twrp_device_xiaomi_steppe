@@ -27,18 +27,30 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/virtual_ab_ota/compression.mk)
 # TWRP's own configuration (TW_* handling, recovery packages).
 # if-exists: a plain LineageOS checkout does not carry vendor/twrp, and this
 # product must not break `lunch` there. Without it the TWRP product is not
-# buildable - sync vendor/twrp from local_manifests/steppe-twrp.xml.
+# buildable - build in the TWRP minimal manifest (tools/twrp-build.sh).
 $(call inherit-product-if-exists, vendor/twrp/config/common.mk)
 
-# Vendor blobs: display/gralloc stack plus the keymint / gatekeeper / weaver /
-# boot HALs the recovery ramdisk needs. if-exists for the same reason.
-$(call inherit-product-if-exists, vendor/xiaomi/steppe/steppe-vendor.mk)
+# NOTE: steppe-vendor.mk (the ~3000-line ROM blob makefile) is deliberately NOT inherited.
+# It pulls ~500 modules from hardware/qcom-caf, vendor/qcom/opensource and friends, none of which
+# exist in the TWRP minimal manifest, and the recovery does not use them. Everything the recovery
+# ramdisk needs is copied below (and later from recovery/root).
 
-# Recovery init script from rootdir/Android.bp (prebuilt_etc, recovery: true).
-# device.mk installs it for the Lineage product; the TWRP product needs its
-# own copy of that list.
-PRODUCT_PACKAGES += \
-    init.recovery.qcom.rc
+# Recovery init script. Stock puts it at the ramdisk root (/init.recovery.qcom.rc, byte-identical to
+# rootdir/etc/init.recovery.qcom.rc), which is also where TWRP expects it. Do NOT also add the
+# `init.recovery.qcom.rc` prebuilt_etc package: that installs a second copy into /system/etc/init
+# and every action would run twice.
+PRODUCT_COPY_FILES += \
+    device/xiaomi/steppe/rootdir/etc/init.recovery.qcom.rc:recovery/root/init.recovery.qcom.rc
+
+# The rc above runs `insmod /vendor/lib/modules/<x>.ko` for these six modules in `on early-init`
+# (the adsp loader chain the stock recovery loads) and `mount_all /vendor/etc/charger_fstab.qcom`.
+# In the stock recovery ramdisk both live under /vendor; they are not in vendor_boot's
+# modules.load.recovery, so they have to be shipped in the recovery ramdisk.
+STEPPE_RECOVERY_MODULES := adsp_loader_dlkm gpr_dlkm q6_notifier_dlkm q6_pdr_dlkm snd_event_dlkm spf_core_dlkm
+PRODUCT_COPY_FILES += \
+    $(foreach m,$(STEPPE_RECOVERY_MODULES),device/xiaomi/steppe-kernel/modules/vendor_dlkm/$(m).ko:recovery/root/vendor/lib/modules/$(m).ko)
+# charger_fstab.qcom (copied from the stock recovery ramdisk) is in recovery/root/vendor/etc/ and is
+# picked up by the recovery/root overlay at the bottom of this file.
 
 PRODUCT_RELEASE_NAME := steppe
 PRODUCT_DEVICE := steppe
