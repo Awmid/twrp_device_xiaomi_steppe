@@ -1,0 +1,101 @@
+name: Build TWRP recovery (steppe)
+
+# Builds out/target/product/steppe/recovery.img on the TWRP minimal manifest (twrp-16.0)
+# from THIS branch (A17-TWRP-recovery) + the steppe kernel prebuilts repo.
+# Result: artifact "steppe-twrp-recovery" (recovery.img + build logs).
+# Test the image with `fastboot boot recovery.img`, do not flash recovery_a first.
+
+on:
+  push:
+    branches: [A17-TWRP-recovery]
+    paths-ignore: ['**/*.md', 'README*']
+  workflow_dispatch:
+    inputs:
+      manifest_branch:
+        description: TWRP minimal manifest branch
+        default: twrp-16.0
+      kernel_ref:
+        description: device_xiaomi_steppe_kernel ref
+        default: lineage-24.0
+
+concurrency:
+  group: twrp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 345
+    env:
+      MANIFEST_BRANCH: ${{ inputs.manifest_branch || 'twrp-16.0' }}
+      KERNEL_REF: ${{ inputs.kernel_ref || 'lineage-24.0' }}
+    steps:
+      # A TWRP minimal sync + build needs far more than the ~14 GB the runner has free by default.
+      - name: Free disk space and add swap
+        uses: easimon/maximize-build-space@master
+        with:
+          root-reserve-mb: 4096
+          swap-size-mb: 8192
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+          remove-docker-images: 'true'
+
+      - name: Checkout device tree (this branch)
+        uses: actions/checkout@v4
+        with:
+          path: device_xiaomi_steppe
+
+      # If device_xiaomi_steppe_kernel is private, add a repo secret KERNEL_TOKEN (a PAT with read access).
+      - name: Checkout kernel prebuilts
+        uses: actions/checkout@v4
+        with:
+          repository: Awmid/device_xiaomi_steppe_kernel
+          ref: ${{ env.KERNEL_REF }}
+          token: ${{ secrets.KERNEL_TOKEN || github.token }}
+          path: device_xiaomi_steppe_kernel
+
+      - name: Install build dependencies and repo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            git-core gnupg flex bison build-essential zip unzip curl zlib1g-dev libc6-dev-i386 \
+            x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc \
+            fontconfig python3 rsync libncurses5 lz4 bc cpio ccache
+          mkdir -p ~/bin
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+          chmod +x ~/bin/repo
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name  "twrp-ci"
+          git config --global user.email "twrp-ci@users.noreply.github.com"
+          git config --global color.ui false
+
+      - name: Build recovery.img
+        env:
+          CI: 'true'
+          GH: ${{ github.workspace }}
+          JOBS: '4'
+        run: |
+          # script syncs twrp minimal manifest, rsyncs the two checkouts above, lunch twrp_steppe-eng, mka recoveryimage
+          set -o pipefail
+          ./device_xiaomi_steppe/tools/twrp-build.sh "$GITHUB_WORKSPACE/twrp-src" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          mkdir -p artifacts
+          cp -v build.log artifacts/ || true
+          P=twrp-src/out/target/product/steppe
+          cp -v "$P/recovery.img" artifacts/ 2>/dev/null || true
+          cp -v twrp-src/out/error.log artifacts/ 2>/dev/null || true
+          cp -v twrp-src/out/verbose.log.gz artifacts/ 2>/dev/null || true
+          [ -f artifacts/recovery.img ] && sha256sum artifacts/recovery.img | tee artifacts/recovery.img.sha256 || true
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: steppe-twrp-recovery
+          path: artifacts/
+          if-no-files-found: warn

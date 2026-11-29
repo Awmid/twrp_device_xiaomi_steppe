@@ -8,8 +8,11 @@ SRC="${1:-$HOME/twrp-src}"
 BRANCH=twrp-16.0
 
 command -v repo >/dev/null || { echo "install 'repo' first (https://source.android.com/docs/setup/download)"; exit 1; }
-[ "$(git -C "$GH/device_xiaomi_steppe" rev-parse --abbrev-ref HEAD)" = "A17-TWRP-recovery" ] \
-  || { echo "device_xiaomi_steppe is not on A17-TWRP-recovery"; exit 1; }
+# (skipped in CI: actions/checkout may leave a detached HEAD)
+if [ -z "${CI:-}" ]; then
+  [ "$(git -C "$GH/device_xiaomi_steppe" rev-parse --abbrev-ref HEAD)" = "A17-TWRP-recovery" ] \
+    || { echo "device_xiaomi_steppe is not on A17-TWRP-recovery"; exit 1; }
+fi
 
 mkdir -p "$SRC" && cd "$SRC"
 [ -d .repo ] || repo init --depth=1 -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b "$BRANCH"
@@ -17,12 +20,12 @@ repo sync -c -j8 --no-tags --no-clone-bundle
 
 # local trees over the synced ones (the manifest in local_manifests/ is only for the pushed case)
 mkdir -p device/xiaomi
-rsync -a --delete --exclude .git "$GH/device_xiaomi_steppe/"        device/xiaomi/steppe/
-rsync -a --delete --exclude .git "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
+rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe/"        device/xiaomi/steppe/
+rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
 
 export ALLOW_MISSING_DEPENDENCIES=true
 set +u; . build/envsetup.sh; set -u
 lunch twrp_steppe-eng
-mka -j"$(nproc)" recoveryimage
+mka -j"${JOBS:-$(nproc)}" recoveryimage
 ls -l out/target/product/steppe/recovery.img
 echo "Test with:  fastboot boot out/target/product/steppe/recovery.img   (do NOT flash recovery_a first)"

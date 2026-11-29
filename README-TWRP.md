@@ -393,3 +393,18 @@ Found while validating the first commit against the dump and the TWRP minimal ma
 5. `recovery.fstab`: removed `avb=` / `avb_keys=` flags (TWRP does not verify; key files are not in the ramdisk).
 6. `TARGET_RECOVERY_FSTAB` only points at `recovery.fstab` for `twrp_steppe`; `lineage_steppe` keeps `fstab.qcom`.
 7. `twrp.dependencies` emptied; manifest rewritten for the minimal manifest; `tools/twrp-build.sh` added.
+
+## 13. Building on GitHub Actions
+
+`.github/workflows/twrp.yml` builds `recovery.img` on an `ubuntu-22.04` hosted runner (frees disk,
+adds 8 GB swap, runs `tools/twrp-build.sh` with `CI=true`, uploads the artifact
+`steppe-twrp-recovery` = `recovery.img` + `build.log` + `out/error.log`).
+
+1. Push the branch: `git push -u origin A17-TWRP-recovery` (the workflow runs on every push to that
+   branch; docs-only pushes are ignored).
+2. If `Awmid/device_xiaomi_steppe_kernel` is private, add a repo secret `KERNEL_TOKEN` (PAT, read access).
+3. Download the artifact from the run page. `workflow_dispatch` (custom manifest branch / kernel ref)
+   only shows up in the UI once the workflow file exists on the default branch (`lineage-24.0`).
+4. Failed run: read `build.log` / `error.log` in the artifact; the first real errors will be in there.
+
+Hosted-runner limits: 4 vCPU / 16 GB RAM, 6 h job limit. A recovery-only TWRP build should fit; it is untried.
