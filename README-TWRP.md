@@ -423,3 +423,23 @@ Release configs in the tree: `ap2a ap3a ap4a bp1a bp2a` (plus `eng root user use
 `trunk_staging`). `lunch` then died with `build/envsetup.sh: BUILD_VAR_CACHE_READY: unbound variable`
 because `tools/twrp-build.sh` re-enabled `set -u` after sourcing `envsetup.sh`. `set -u` now stays off
 after sourcing. Expected lunch name: `twrp_steppe-bp2a-eng` (newest release config present).
+
+## 14. First boot test (2026-11-30, tested by Nocticii-W) and fixes
+
+Result: the CI image boots and goes back to fastboot after a few seconds; no touch.
+
+1. **Back to fastboot.** The built ramdisk's `system/etc/init/keystore2.rc` has `critical window=0`
+   (AOSP: reboot to bootloader if keystore2 crashes more than 4 times before `sys.boot_completed`).
+   Recovery never sets `sys.boot_completed` and keystore2 cannot run without the KeyMint HAL, so it
+   crashes 5 times and init reboots to the bootloader. Fix: `recovery/root/system/etc/init/zz_steppe.rc`
+   redefines `keystore2` with `override` and without `critical` (file name sorts after `keystore2.rc`).
+2. **No touch.** The touch IC is the Novatek NT36528 (SPI, `nt36528_spi.ko`), which depends on
+   `xiaomi_tp` + `lct_tp` (+ `hardware_info`, `miev`, `panel_event_notifier`). The last three are in
+   vendor_boot's `modules.load.recovery`; `lct_tp`, `xiaomi_tp` and `nt36528_spi` live in vendor_dlkm,
+   which recovery never loads, and the stock recovery has no touch UI so nothing in stock loads them.
+   Fix: the three `.ko` are copied into `recovery/root/vendor/lib/modules` (`twrp_steppe.mk`) and
+   `insmod`ed in `on init` by `zz_steppe.rc`; `novatek_{csot,truly}_fw.bin` (from the dump's
+   `vendor/firmware`) go to `recovery/root/system/etc/firmware` (ueventd firmware dir).
+   Not verified on hardware; unproven: the touch panel variant (csot vs truly) and whether the
+   firmware is found at probe time. Other touch drivers present in vendor_dlkm (focaltech_fts, goodix_ts + qts)
+   were NOT added, there is no evidence this device uses them.

@@ -47,6 +47,8 @@ PRODUCT_COPY_FILES += \
 # In the stock recovery ramdisk both live under /vendor; they are not in vendor_boot's
 # modules.load.recovery, so they have to be shipped in the recovery ramdisk.
 STEPPE_RECOVERY_MODULES := adsp_loader_dlkm gpr_dlkm q6_notifier_dlkm q6_pdr_dlkm snd_event_dlkm spf_core_dlkm
+# touch chain (see recovery/root/system/etc/init/zz_steppe.rc): lct_tp + xiaomi_tp + nt36528_spi
+STEPPE_RECOVERY_MODULES += lct_tp xiaomi_tp nt36528_spi
 PRODUCT_COPY_FILES += \
     $(foreach m,$(STEPPE_RECOVERY_MODULES),device/xiaomi/steppe-kernel/modules/vendor_dlkm/$(m).ko:recovery/root/vendor/lib/modules/$(m).ko)
 # charger_fstab.qcom (copied from the stock recovery ramdisk) is in recovery/root/vendor/etc/ and is

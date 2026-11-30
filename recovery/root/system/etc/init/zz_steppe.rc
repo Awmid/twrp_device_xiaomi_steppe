@@ -1,0 +1,24 @@
+# steppe recovery additions. Named zz_* so it is parsed AFTER keystore2.rc (needed for `override`).
+
+# 1) Touch. Panel touch IC is the Novatek NT36528 (SPI): nt36528_spi needs xiaomi_tp + lct_tp, which live in
+#    vendor_dlkm and are NOT in vendor_boot's modules.load.recovery (hardware_info, miev, panel_event_notifier
+#    and the SPI/i2c controllers are, so they are already loaded). The stock recovery has no touch UI, so
+#    nothing in stock loads these. Firmware (novatek_*_fw.bin) is shipped in /system/etc/firmware, which is
+#    one of ueventd's firmware_directories (force_sysfs_fallback is set in init.recovery.qcom.rc).
+on init
+    insmod /vendor/lib/modules/lct_tp.ko
+    insmod /vendor/lib/modules/xiaomi_tp.ko
+    insmod /vendor/lib/modules/nt36528_spi.ko
+
+# 2) keystore2 is `critical window=0` in AOSP: "reboot to bootloader if it crashes more than 4 times before
+#    sys.boot_completed". Recovery never sets sys.boot_completed and keystore2 cannot work here without the
+#    KeyMint HAL, so it crashed 5 times and the phone went back to fastboot a few seconds after booting.
+#    Same definition as system/etc/init/keystore2.rc, minus `critical`.
+service keystore2 /system/bin/keystore2 /tmp/misc/keystore
+    override
+    class early_hal
+    user root
+    group keystore readproc log
+    task_profiles ProcessCapacityHigh
+    rlimit memlock unlimited unlimited
+    seclabel u:r:recovery:s0
