@@ -290,9 +290,13 @@ TW_DEVICE_VERSION := steppe-A17-0.1
 # Installed ROM: OS4.0.6.0 (Android 17, SPL 2026-08-05 = VENDOR_SECURITY_PATCH below).
 # Bump both together when the ROM moves. Guarded on the product name so
 # lineage_steppe keeps the real PLATFORM_SECURITY_PATCH.
+# PLATFORM_VERSION_LAST_STABLE is deliberately left at the tree's default (16 on the
+# twrp-16.0 manifest): cts.mk asserts it appears verbatim in
+# cts/tests/tests/os/assets/platform_releases.txt, which only knows 14/15/16, while
+# PLATFORM_VERSION itself is only checked against the CTS version file for non-REL
+# codenames. Overriding it to 17 aborts the build during Make parsing.
 ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 PLATFORM_VERSION := 17
-PLATFORM_VERSION_LAST_STABLE := $(PLATFORM_VERSION)
 PLATFORM_SECURITY_PATCH := 2026-08-05
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 endif
