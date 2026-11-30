@@ -227,6 +227,11 @@ TW_INCLUDE_CRYPTO := true
 TW_INCLUDE_CRYPTO_FBE := true
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
 TW_USE_FSCRYPT_POLICY := 2
+# Force the legacy keymaster 4.x key-blob path. TWRP takes the version from the vendor
+# VINTF manifest; when that came back empty ("Using keymaster version ''") it would not
+# even attempt metadata decryption. The device is KeyMint AIDL v4 only, which is exactly
+# what the 4.x fallback speaks. The manifest itself ships in recovery/root/vendor.
+TW_FORCE_KEYMASTER_VER := true
 # The stock ROM carries a Thales secure element (android.hardware.secure_element-service-tms)
 # and two weaver HALs (weaver-service.thales / weaver-service-spu-qti).
 TW_INCLUDE_OMAPI := true
@@ -240,8 +245,11 @@ TW_MAX_BRIGHTNESS := 2047
 TW_DEFAULT_BRIGHTNESS := 200
 TW_SCREEN_BLANK_ON_BOOT := true
 TW_STATUS_ICONS_ALIGN := center
-# Xiaomi touch exposes a virtual mouse node (/dev/hbtp_vm, see vendor ueventd.rc)
-TW_INPUT_BLACKLIST := "hbtp_vm"
+# Xiaomi touch exposes a virtual mouse node (/dev/hbtp_vm, see the stock vendor ueventd.rc),
+# but that node does not exist here: recovery only ever saw `uinput-goodix` (KEY_ events
+# only) next to the real Novatek panel (NVTCapacitiveTouchScreen). TWRP compares the whole
+# EVIOCGNAME, so blacklist the node that actually appears.
+TW_INPUT_BLACKLIST := "uinput-goodix"
 
 # Tools
 TW_INCLUDE_REPACKTOOLS := true
@@ -274,15 +282,18 @@ TW_EXTRA_LANGUAGES := true
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_DEVICE_VERSION := steppe-A17-0.1
 
-# TWRP-only globals. Standard TWRP device-tree values (see the sm8850 reference
-# tree): the recovery's declared platform version / security patch must not be
-# older than the values the keyblobs on /metadata were created with, otherwise
-# KeyMint refuses to unwrap the DEK (keymaster -38/-33). Guarded on the product
-# name so lineage_steppe keeps the real PLATFORM_SECURITY_PATCH.
+# TWRP-only globals. These must equal the installed ROM's values, not exceed them:
+# KeyMint binds the userdata keyblobs to the OS version / patch level that wrote
+# them. Claiming something newer (this block used to say 99.87.36 / 2099-12-31)
+# makes the TA answer KEY_REQUIRES_UPGRADE (-62), the following upgrade is refused
+# (-38) and the DEK never unwraps -- i.e. decryption fails even with a working HAL.
+# Installed ROM: OS4.0.6.0 (Android 17, SPL 2026-08-05 = VENDOR_SECURITY_PATCH below).
+# Bump both together when the ROM moves. Guarded on the product name so
+# lineage_steppe keeps the real PLATFORM_SECURITY_PATCH.
 ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
-PLATFORM_VERSION := 99.87.36
+PLATFORM_VERSION := 17
 PLATFORM_VERSION_LAST_STABLE := $(PLATFORM_VERSION)
-PLATFORM_SECURITY_PATCH := 2099-12-31
+PLATFORM_SECURITY_PATCH := 2026-08-05
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 endif
 

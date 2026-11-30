@@ -1,0 +1,37 @@
+<!--
+    Recovery-side device manifest (drop-in for /vendor/etc/vintf/manifest.xml).
+
+    TWRP looks for /vendor/etc/vintf/manifest_${ro.board.platform}.xml first and
+    /vendor/etc/vintf/manifest.xml second to learn the Keymaster/KeyMint version
+    used for /metadata decryption. Neither existed in the recovery ramdisk, so
+    TWRP logged "Using keymaster version ''" and refused to decrypt.
+
+    This is the security subset of the real device manifests, not a copy of them:
+      - keymint   : proprietary/vendor/etc/vintf/manifest/android.hardware.security.keymint4-service-qti.xml
+      - gatekeeper: vintf/vendor/manifest_malabar.xml
+    The full manifests declare HALs that are not in the recovery ramdisk.
+-->
+<manifest version="9.0" type="device">
+    <hal format="aidl">
+        <name>android.hardware.gatekeeper</name>
+        <fqname>IGatekeeper/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <version>4</version>
+        <fqname>IKeyMintDevice/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.keymint</name>
+        <version>3</version>
+        <fqname>IRemotelyProvisionedComponent/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.secureclock</name>
+        <fqname>ISecureClock/default</fqname>
+    </hal>
+    <hal format="aidl">
+        <name>android.hardware.security.sharedsecret</name>
+        <fqname>ISharedSecret/default</fqname>
+    </hal>
+</manifest>

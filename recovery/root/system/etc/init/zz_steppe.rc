@@ -10,7 +10,29 @@ on init
     insmod /vendor/lib/modules/xiaomi_tp.ko
     insmod /vendor/lib/modules/nt36528_spi.ko
 
-# 2) keystore2 is `critical window=0` in AOSP: "reboot to bootloader if it crashes more than 4 times before
+# 2) Decryption. The KeyMint/Gatekeeper/qseecomd binaries, libraries, rc files and VINTF
+#    manifest now live in /vendor of the recovery ramdisk, and init scans /vendor/etc/init
+#    (dmesg: "Parsing file /vendor/etc/init..."), so qseecomd and keymint are started by
+#    their own rc files. TWRP needs a non-empty keymaster version before it will attempt
+#    metadata decryption; its probe reads the vendor manifest, and this forces the legacy
+#    4.x key-blob path (TW_FORCE_KEYMASTER_VER in BoardConfig.mk) if probing still misses.
+on init
+    setprop keymaster_ver 4.0
+
+# Gatekeeper's stock rc is `disabled` and only enabled by the SPU property, and a
+# keymint start can race qseecomd probing /dev/qseecom. Re-issue the starts in order
+# once qseecomd is up, and again on boot (starting a running service is a no-op).
+on property:init.svc.vendor.qseecomd=running
+    restart vendor.keymint-qti
+    enable vendor.gatekeeper_default
+    start vendor.gatekeeper_default
+
+on boot
+    start vendor.qseecomd
+    start vendor.keymint-qti
+    start vendor.gatekeeper_default
+
+# 3) keystore2 is `critical window=0` in AOSP: "reboot to bootloader if it crashes more than 4 times before
 #    sys.boot_completed". Recovery never sets sys.boot_completed and keystore2 cannot work here without the
 #    KeyMint HAL, so it crashed 5 times and the phone went back to fastboot a few seconds after booting.
 #    Same definition as system/etc/init/keystore2.rc, minus `critical`.

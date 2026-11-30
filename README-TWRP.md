@@ -443,3 +443,35 @@ Result: the CI image boots and goes back to fastboot after a few seconds; no tou
    Not verified on hardware; unproven: the touch panel variant (csot vs truly) and whether the
    firmware is found at probe time. Other touch drivers present in vendor_dlkm (focaltech_fts, goodix_ts + qts)
    were NOT added, there is no evidence this device uses them.
+
+## 15. Second boot test (2026-11-30): decryption, firmware, battery, storage
+
+Result: the image boots and stays up (§14 holds), the Novatek panel works, but there is no
+decryption, no battery/charging info and no audio. Causes and fixes, all in one commit:
+
+1. **Decryption never starts.** The log shows `I:Keymaster_Ver::Using keymaster version ''` and
+   `Unable to decrypt metadata encryption`; `/metadata` mounts fine (62 MB, 43.4 MB used), so the
+   keyblobs are there. There was simply no KeyMint / Gatekeeper / qseecomd in the ramdisk and no
+   `/vendor/etc/vintf/manifest*.xml`, so TWRP had no version to decrypt with and keystore2 had no
+   HAL (`received signal 6` on repeat). Fix: the QTI security stack (keymint + gatekeeper services,
+   `qseecomd`, `libqtikeymint`, `libqtigatekeeper`, `libkeymasterdeviceutils`, `libkeymasterutils`,
+   `libQSEEComAPI`, `libdrmfs`, `libminkdescriptor`, `libqcbor`, `libseclog`, `libdiag`, plus their
+   rc files) is now in `recovery/root/vendor`, together with a `vintf/manifest.xml` that declares
+   the KeyMint 4 / Gatekeeper HALs. `zz_steppe.rc` sets `keymaster_ver=4.0` and orders the starts;
+   `TW_FORCE_KEYMASTER_VER := true` keeps TWRP on the 4.x key-blob path.
+   `I:Can't probe device /dev/block/sda21` is not a separate bug: blkid cannot read an encrypted
+   f2fs superblock, it is what an undecrypted `/data` looks like.
+2. **Firmware partitions fail to mount -> no ADSP -> no battery/audio.** `context=u:object_r:`
+   `firmware_file:s0` (and the bt/qmcs types) are not defined in recovery's policy, so
+   `security_context_str_to_sid()` returns -22 and mount(2) fails with EINVAL even in permissive
+   mode. `adsp.mdt` then never loads, `qti_battery_charger` never registers a power supply and
+   `init` stalls 5 s on `/sys/class/power_supply/battery`. Fix: no `context=` on the vfat mounts in
+   `recovery.fstab` and `charger_fstab.qcom`.
+3. **KeyMint version trap.** `PLATFORM_VERSION 99.87.36` / `PLATFORM_SECURITY_PATCH 2099-12-31`
+   claim a newer OS than the keyblobs were made with (ROM is Android 17, SPL 2026-08-05), which the
+   TA answers with -62/-38 once the HAL is reachable. Fix: `17` / `2026-08-05`.
+4. **Fake USB-OTG entries.** TWRP matches `/devices/...` fstab paths on the text before the first
+   wildcard, so `*.hsusb*` matched the whole soc bus and the internal UFS showed up as
+   `/storage/usbotg-sda-1..21`. The path now anchors on `4e00000.hsusb/4e00000.dwc3`; the two
+   `mi_ext` lines are gone (`/mnt/vendor/mi_ext` does not exist on this device) and
+   `TW_INPUT_BLACKLIST` names `uinput-goodix`, the node that actually appears.

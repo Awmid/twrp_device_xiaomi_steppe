@@ -27,8 +27,6 @@ system_dlkm                                               /system_dlkm          
 system_dlkm                                               /system_dlkm            erofs   ro                                                          wait,slotselect,logical,first_stage_mount
 odm                                                       /odm                    ext4    ro,barrier=1,discard                                        wait,slotselect,logical,first_stage_mount
 odm                                                       /odm                    erofs   ro                                                          wait,slotselect,logical,first_stage_mount
-mi_ext                                                    /mnt/vendor/mi_ext      ext4    ro,barrier=1,discard                                        wait,slotselect,logical,first_stage_mount,nofail
-mi_ext                                                    /mnt/vendor/mi_ext      erofs   ro                                                          wait,slotselect,logical,first_stage_mount,nofail
 /dev/block/by-name/boot                                   /boot                   emmc    defaults                                                    slotselect,first_stage_mount
 /dev/block/by-name/init_boot                              /init_boot              emmc    defaults                                                    slotselect,first_stage_mount
 /dev/block/by-name/vendor_boot                            /vendor_boot            emmc    defaults                                                    slotselect,first_stage_mount
@@ -40,8 +38,17 @@ mi_ext                                                    /mnt/vendor/mi_ext    
 /dev/block/bootdevice/by-name/persist                     /mnt/vendor/persist     ext4    noatime,nosuid,nodev,barrier=1                              wait
 /dev/block/bootdevice/by-name/rescue                      /cache                  ext4    nosuid,noatime,nodev,barrier=1                              wait
 /devices/platform/soc/4784000.sdhci/mmc_host*             /storage/sdcard1        vfat    nosuid,nodev                                                wait,voldmanaged=sdcard1:auto,encryptable=footer
-/devices/platform/soc/*.hsusb/*.dwc3/xhci-hcd.*.auto*     /storage/usbotg         vfat    nosuid,nodev                                                wait,voldmanaged=usbotg:auto
-/dev/block/bootdevice/by-name/modem                       /vendor/firmware_mnt    vfat    ro,uid=1000,gid=1000,dmask=227,fmask=337,context=u:object_r:firmware_file:s0   wait,slotselect
+# TWRP matches a /devices/... path by the text *before the first wildcard*. The old
+# `/devices/platform/soc/*.hsusb/...` therefore matched the entire soc bus and turned
+# the internal UFS (4804000.ufshc -> /dev/block/sda1..21) into bogus
+# /storage/usbotg-sda-* entries. Anchor on the USB controller's own path instead.
+/devices/platform/soc/4e00000.hsusb/4e00000.dwc3/xhci-hcd.*.auto*     /storage/usbotg         vfat    nosuid,nodev                                                wait,voldmanaged=usbotg:auto
+# No context= on the firmware vfat mounts: recovery's SELinux policy does not define
+# firmware_file / bt_firmware_file / vendor_qmcs_file, so security_context_str_to_sid()
+# fails (-22) and mount(2) rejects the mount with EINVAL even though recovery runs
+# permissive. Without /vendor/firmware_mnt nothing loads adsp.mdt, which in turn means no
+# qti_battery_charger power supply (no battery/charging status) and no audio.
+/dev/block/bootdevice/by-name/modem                       /vendor/firmware_mnt    vfat    ro,uid=1000,gid=1000,dmask=227,fmask=337                    wait,slotselect
 /dev/block/bootdevice/by-name/dsp                         /vendor/dsp             ext4    ro,nosuid,nodev,barrier=1                                   wait,slotselect
-/dev/block/bootdevice/by-name/bluetooth                   /vendor/bt_firmware     vfat    ro,shortname=lower,uid=1002,gid=3002,dmask=227,fmask=337,context=u:object_r:bt_firmware_file:s0  wait,slotselect
-/dev/block/bootdevice/by-name/qmcs                        /mnt/vendor/qmcs        vfat    noatime,nosuid,nodev,context=u:object_r:vendor_qmcs_file:s0 wait,check,formattable
+/dev/block/bootdevice/by-name/bluetooth                   /vendor/bt_firmware     vfat    ro,shortname=lower,uid=1002,gid=3002,dmask=227,fmask=337   wait,slotselect
+/dev/block/bootdevice/by-name/qmcs                        /mnt/vendor/qmcs        vfat    noatime,nosuid,nodev                                        wait,check,formattable
