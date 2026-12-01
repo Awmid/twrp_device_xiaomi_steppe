@@ -289,11 +289,16 @@ TW_DEVICE_VERSION := steppe-A17-0.1
 # copy these from /system, the recovery's own props are what the KeyMint HAL reports.
 # CONFIRM on the phone: Settings > About > Android security update must read 2026-11-01.
 # Bump together when the ROM moves. Guarded on the product name so lineage_steppe keeps its values.
-# PLATFORM_VERSION_LAST_STABLE is deliberately left at the tree's default (16 on the
-# twrp-16.0 manifest): cts.mk asserts it appears verbatim in
-# cts/tests/tests/os/assets/platform_releases.txt, which only knows 14/15/16.
+# PLATFORM_VERSION_LAST_STABLE is what build/make/core/sysprop.mk bakes into
+# ro.build.version.release (PLATFORM_VERSION only becomes ro.build.version.release_or_codename),
+# and KeyMint's GetOsVersion() reads ro.build.version.release: with the tree default 16 the HAL
+# reports blob version 160000 for a keyblob written at 170000, the TA answers -62
+# KEY_REQUIRES_UPGRADE and the DEK never unwraps. So LTS must be 17 too. cts.mk asserts LTS appears
+# in cts/tests/tests/os/assets/platform_releases.txt (twrp-16.0 only knows 14/15/16), which is why
+# tools/twrp-build.sh appends 17 to that file before lunch.
 ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 PLATFORM_VERSION := 17
+PLATFORM_VERSION_LAST_STABLE := 17
 PLATFORM_SECURITY_PATCH := 2026-11-01
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 endif

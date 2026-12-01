@@ -507,7 +507,9 @@ blacklisting `uinput-goodix`. Wrong or unverifiable, fixed here:
    `tools/check-ramdisk.sh` (CI step "Check recovery ramdisk", artifact `ramdisk-check.txt`) lists any
    DT_NEEDED that still cannot be resolved inside the ramdisk.
 
-**7aa5559** (dropping the PLATFORM_VERSION_LAST_STABLE override because cts.mk aborts): correct.
+**7aa5559** (dropping the PLATFORM_VERSION_LAST_STABLE override because cts.mk aborts): wrong in the end — this is
+what left `ro.build.version.release=16` and caused the -62 described in §21. The override is back (17) and
+`tools/twrp-build.sh` now appends 17 to `cts/tests/tests/os/assets/platform_releases.txt` so cts.mk accepts it.
 
 **Caching**: ccache (CCACHE_DIR=twrp-src/out/.ccache, must be under out/ because the build sandbox mounts $HOME read-only) restored/saved with actions/cache (5 GB), `repo sync --optimized-fetch --fail-fast`.
 The source tree itself is not cached (GitHub's 10 GB per-repo cache limit). `cancel-in-progress` is now false
@@ -574,3 +576,29 @@ Fix: fragment recovery/root/system/etc/vintf/manifest/steppe-security.xml (same 
 Also earlier keymint instances logged `Failed to load XML file: /vendor/etc/permissions/android.hardware.hardware_keystore.xml (Error: 3)` ->
 `Failed to set KeyMint version: -1000` -> `Configure failed` (abort); shipped that file from the dump (feature version 400).
 check-ramdisk.sh key files now include the fragment, the permissions xml and vendor/etc/ueventd.rc. Untested.
+
+## 21. Seventh boot test (2026-12-01): HAL stack healthy, KeyMint rejects the keyblob version (-62)
+
+Image with 63dc5a9 (logs in `/home/ahmad-dbl/Downloads/logs`). The whole stack is up now: `KeyMint: Successfully extracted
+version: 400`, keystore2 registers with it and logs `KeyMint device is current version (Some(400))`, gatekeeper runs. Decryption still
+fails, but for a completely different reason: `Retrieving key from keymaster` -> `upgrade_keyblob_if_required_with(key_id=None)` ->
+`Calling km_op` -> `Binder exception code TRANSACTION_FAILED` -> `read_key failed in mountFstab` -> `Unable to decrypt metadata
+encryption`. The TA is refusing the version handshake, not the key itself.
+
+Cause: `getprop ro.build.version.release` is **16** and `release_or_codename` is 17. `build/make/core/sysprop.mk` bakes
+`ro.build.version.release` from `PLATFORM_VERSION_LAST_STABLE` (only `release_or_codename` uses `PLATFORM_VERSION`), and KeyMint's
+`GetOsVersion()` (system/keymaster/android_keymaster/keymaster_configuration.cpp) reports `release*10000+…` as its blob version. The ROM's
+metadata keyblob was written by the Android 17 build (170000), so a 160000 HAL gets `-62 KEY_REQUIRES_UPGRADE`; the follow-up upgrade is
+refused too and the DEK never unwraps. Same root cause as the A17 thor tree's `docs/DECRYPT-A17.md`.
+
+Fix (this commit): `PLATFORM_VERSION_LAST_STABLE := 17` next to `PLATFORM_VERSION := 17` in BoardConfig.mk, plus the cts asset patch in
+`tools/twrp-build.sh` (cts.mk aborts the build if LTS is absent from that file, and twrp-16.0's copy stops at 16).
+
+Not changed: `restart vendor.keymint-qti` in zz_steppe.rc. dmesg shows it SIGKILLing the healthy HAL (pid 320) at ~8 s and the restarted
+instance (pid 490) working fine, so it costs a few seconds but is not a failure; it stays until the HAL is proven to start on its own without
+qseecomd already up. Also harmless noise: the empty `keymaster_ver` property (metadata decrypt only logs it) and the missing `/dev/qseecom`
+(this SoC uses `/dev/smcinvoke`).
+
+Verify after flashing: `getprop ro.build.version.release` must be 17, then `/tmp/recovery.log` should show `Successfully decrypted metadata
+encrypted data partition with new block device: '/dev/block/dm-N'` and "User 0 Decrypted Successfully". If -62 still appears, compare
+`ro.build.version.security_patch` with the ROM (`2026-11-01`), then look at spblob/weaver (`/data/system_de/0/spblob/.weaver`).

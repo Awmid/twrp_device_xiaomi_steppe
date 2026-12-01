@@ -23,6 +23,16 @@ mkdir -p device/xiaomi
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe/"        device/xiaomi/steppe/
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
 
+# We build an Android 17 recovery on the twrp-16.0 manifest: PLATFORM_VERSION_LAST_STABLE := 17 must equal
+# ro.build.version.release or KeyMint refuses the ROM's keyblobs (-62), but build/make/core/cts.mk only
+# accepts an LTS that appears in cts/tests/tests/os/assets/platform_releases.txt, which stops at 16.
+# Teach the (build-only) asset about 17 before lunch evaluates cts.mk.
+CTS_RELEASES=cts/tests/tests/os/assets/platform_releases.txt
+if [ -f "$CTS_RELEASES" ] && ! grep -qx 17 "$CTS_RELEASES"; then
+  echo 17 >> "$CTS_RELEASES"
+  echo "cts: added 17 to $CTS_RELEASES"
+fi
+
 export ALLOW_MISSING_DEPENDENCIES=true
 # ccache. The AOSP build runs every compile in an nsjail sandbox where the whole source tree AND $HOME are
 # READ-ONLY and only out/ is writable ("ccache: error: Failed to create directory /home/runner/.ccache/tmp:
