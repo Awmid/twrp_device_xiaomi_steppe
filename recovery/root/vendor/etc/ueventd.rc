@@ -9,3 +9,10 @@
 /dev/qti-smmu-proxy       0660   system     system
 /dev/ion                  0664   system     system
 /dev/dma_heap/qcom,*      0444   system     system
+
+# qseecomd's RPMB listener opens the UFS RPMB well-known LUN (stock vendor/etc/ueventd.rc lines 117-121). Without this
+# the node is root:root 0600 and qseecomd (uid system) gets EACCES: "rpmb_ufs: Unable to open /dev/0:0:0:49476 (error no: 13)"
+# (2026-12-01 ninth boot test), and the KeyMint TA then fails begin() on the metadata keyblob.
+/dev/0:0:0:49476          0600   system     system
+# GPT listener on LUN4
+/dev/0:0:0:4              0600   system     root

@@ -628,3 +628,37 @@ Verify after flashing: dmesg must show no `Sending signal 9 to service 'vendor.k
 `Successfully decrypted metadata encrypted data partition with new block device: '/dev/block/dm-N'` and "User 0 Decrypted Successfully".
 If it still fails, the error text now really does come from the TA, so look for `-62 KEY_REQUIRES_UPGRADE`/`-34` and then at
 spblob/weaver (`/data/system_de/0/spblob/.weaver`).
+
+## 23. Ninth boot test (2026-12-01 22:08 logs): metadata keyblob rejected with -8, RPMB node is root-only
+
+Image with 661937f (logs in `/home/ahmad-dbl/Downloads/logs`). Everything from §17-22 holds: `ro.build.version.release=17`, no `Sending signal 9 to
+service 'vendor.keymint-qti'`, keymint/gatekeeper/keystore2 up, `Shared secret negotiation concluded successfully`, `KeyMint device is current
+version (Some(400))`. TWRP now reaches `Retrieving key from keymaster` / `reading blob_file: /metadata/vold/metadata_encryption/key/keymaster_key_blob`
+and keystore2 fails differently from the earlier runs:
+
+    KeymasterUtils: IKMHal_sendCmd failed with rsp_header->status: -8
+    keystore2: ... upgrade_keyblob_if_required_with(key_id=None) -> Calling km_op -> Error::Km(INCOMPATIBLE_BLOCK_MODE)
+    recovery: keystore2 Keystore createOperation returned service specific error: -8 -> decryptWithKeystoreKey failed -> read_key failed in mountFstab
+
+Immediately before it, in the same millisecond window (logcat 14:06:18.891-.893), qseecomd's RPMB listener fails twice:
+
+    DrmLibRpmb: CMD:258, num_sectors: 34 ... rpmb_ufs: Unable to open /dev/0:0:0:49476 (error no: 13)   (also at boot, 4x)
+
+Cause: qseecomd runs as uid system (`/proc/<pid>/status`: Uid 1000, CapEff 0x1000020000, no CAP_DAC_OVERRIDE), but on the phone
+`/dev/0:0:0:49476` (UFS RPMB well-known LUN, bsg char 240:1) is `crw------- root root`. The stock vendor ueventd.rc has
+`/dev/0:0:0:49476 0600 system system` (line 118) and `/dev/0:0:0:4 0600 system root` (GPT listener, line 121); our recovery ueventd fragment (§19)
+only carried the smcinvoke/qseecom/ion rules, so the RPMB node stayed root-only. Same class of bug as §19 (DAC, not SELinux: avc is permissive=1).
+KeyMint's TA cannot read its RPMB-backed state, so begin() on the keyblob fails. -8 is the code the TA returns for that failed begin; it is not
+proof that the block mode is wrong, so if the RPMB fix does not change the error, compare TWRP's `decryptWithKeystoreKey` params (GCM, mac 128)
+with the key's authorizations before suspecting anything else. Not yet proven end to end.
+
+Fix (this commit): `recovery/root/vendor/etc/ueventd.rc` gets the two stock rules; `zz_steppe.rc` `on init` chowns/chmods both nodes as a fallback
+(same pattern as smcinvoke).
+
+Verify after flashing: `adb shell ls -l /dev/0:0:0:49476` must be `system system`, and the log must no longer contain `rpmb_ufs: Unable to open`.
+Then `/tmp/recovery.log` should show `Successfully decrypted metadata encrypted data partition`. If the keystore2 -8 persists with RPMB reachable,
+next suspects: keymint TA wants `/mnt/vendor/persist` or `/data/vendor/...` listener storage (ssd listener) mounted at that moment, or the
+`/dev/ufs-bsg0` node (also root:root 0600; qseecomd logged an avc open on it at boot, stock has no ueventd rule for it).
+
+Note: `README-plan.txt` (kept outside the repo, in `my own device tree repos (steppe)/`) was deleted by accident and has been restored from the
+trash; its entries for the seventh to ninth boot tests are in it.

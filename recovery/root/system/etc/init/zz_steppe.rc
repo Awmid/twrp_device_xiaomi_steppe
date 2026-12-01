@@ -13,6 +13,11 @@ on init
     chmod 0660 /dev/smcinvoke
     chown system drmrpc /dev/qseecom
     chmod 0660 /dev/qseecom
+    # qseecomd's RPMB listener (uid system) opens the UFS RPMB LUN; stock ueventd rule is 0600 system system.
+    chown system system /dev/0:0:0:49476
+    chmod 0600 /dev/0:0:0:49476
+    chown system root /dev/0:0:0:4
+    chmod 0600 /dev/0:0:0:4
     insmod /vendor/lib/modules/lct_tp.ko
     insmod /vendor/lib/modules/xiaomi_tp.ko
     insmod /vendor/lib/modules/nt36528_spi.ko
