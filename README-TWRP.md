@@ -509,7 +509,7 @@ blacklisting `uinput-goodix`. Wrong or unverifiable, fixed here:
 
 **7aa5559** (dropping the PLATFORM_VERSION_LAST_STABLE override because cts.mk aborts): correct.
 
-**Caching**: ccache restored/saved with actions/cache (5 GB), `repo sync --optimized-fetch --fail-fast`.
+**Caching**: ccache (CCACHE_DIR=twrp-src/out/.ccache, must be under out/ because the build sandbox mounts $HOME read-only) restored/saved with actions/cache (5 GB), `repo sync --optimized-fetch --fail-fast`.
 The source tree itself is not cached (GitHub's 10 GB per-repo cache limit). `cancel-in-progress` is now false
 so a push no longer kills a nearly finished build.
 

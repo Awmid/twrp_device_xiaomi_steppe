@@ -107,11 +107,11 @@ jobs:
           git config --global user.email "twrp-ci@users.noreply.github.com"
           git config --global color.ui false
 
-      # ccache between runs (GitHub keeps ~10 GB per repo, so only ccache is cached; the repo sync is not).
+      # ccache between runs (GitHub keeps ~10 GB per repo, so only ccache is cached; the repo sync is not). It lives in out/ because the build sandbox makes $HOME read-only.
       - name: Restore ccache
         uses: actions/cache/restore@v4
         with:
-          path: ~/.ccache
+          path: twrp-src/out/.ccache
           key: ccache-twrp-${{ github.run_id }}
           restore-keys: ccache-twrp-
 
@@ -129,7 +129,7 @@ jobs:
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: ~/.ccache
+          path: twrp-src/out/.ccache
           key: ccache-twrp-${{ github.run_id }}
 
       - name: Check recovery ramdisk

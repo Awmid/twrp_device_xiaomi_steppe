@@ -24,9 +24,13 @@ rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe/"  
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
 
 export ALLOW_MISSING_DEPENDENCIES=true
-# ccache (CI restores/saves ~/.ccache between runs). Same absolute source path every run => good hit rate.
-if command -v ccache >/dev/null; then
-  export USE_CCACHE=1 CCACHE_EXEC="$(command -v ccache)" CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache}" CCACHE_COMPRESS=1
+# ccache. The AOSP build runs every compile in an nsjail sandbox where the whole source tree AND $HOME are
+# READ-ONLY and only out/ is writable ("ccache: error: Failed to create directory /home/runner/.ccache/tmp:
+# Read-only file system" killed the 08a059a build). So the cache MUST live under out/. CI restores/saves
+# twrp-src/out/.ccache between runs. Same absolute source path every run => good hit rate.
+if command -v ccache >/dev/null && [ "${NO_CCACHE:-0}" != 1 ]; then
+  mkdir -p "$SRC/out/.ccache"
+  export USE_CCACHE=1 CCACHE_EXEC="$(command -v ccache)" CCACHE_DIR="$SRC/out/.ccache" CCACHE_COMPRESS=1
   ccache -M "${CCACHE_SIZE:-5G}" >/dev/null || true
   ccache -z >/dev/null || true
 fi
