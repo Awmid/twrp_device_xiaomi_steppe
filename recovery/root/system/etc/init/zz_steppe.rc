@@ -6,6 +6,13 @@
 #    nothing in stock loads these. Firmware (novatek_*_fw.bin) is shipped in /system/etc/firmware, which is
 #    one of ueventd's firmware_directories (force_sysfs_fallback is set in init.recovery.qcom.rc).
 on init
+    # Belt and braces for vendor/etc/ueventd.rc (section 5): qseecomd drops to uid system after opening
+    # /dev/smcinvoke, so the node must not be root-only. zz_steppe.rc is parsed before /vendor/etc/init,
+    # so this runs before qseecomd's own `on init start`.
+    chown system drmrpc /dev/smcinvoke
+    chmod 0660 /dev/smcinvoke
+    chown system drmrpc /dev/qseecom
+    chmod 0660 /dev/qseecom
     insmod /vendor/lib/modules/lct_tp.ko
     insmod /vendor/lib/modules/xiaomi_tp.ko
     insmod /vendor/lib/modules/nt36528_spi.ko

@@ -550,3 +550,14 @@ librpmb, libspl, libqisl, libgpt, libops, libdrmtime, libGPreqcancel (libdrmfs w
 recovery/root/vendor/lib64 together with their own deps: libGPreqcancel_svc, libtime_genoff, libdrm (vendor copy),
 vendor.qti.hardware.display.config-V7-ndk, android.hardware.common-V2-ndk (system copy). tools/check-ramdisk.sh now also checks the
 .so names found in qseecomd's strings. Untested; if qseecomd then fails on a different dlopen/TA load the log names it.
+
+## 19. Fifth boot test (2026-12-01): dlopen fixed, now EACCES on /dev/smcinvoke in the listener process
+
+Image with f7de88e (ramdisk-check clean, incl. the new qseecomd strings check). qseecomd now gets past librpmb (`GP_REQCANCEL: init socket`,
+`ListenerMngr: Total listener services to start = 9`), then `SmcInvoke_MinkDescriptor: Failed to open invoke driver, errno = 13`,
+`TZCom_getRootEnvObject ret=1`, `Error -1 getting clientEnv`, `listeners registration failed`, exit 255; keymint/keystore2 still
+HARDWARE_TYPE_UNAVAILABLE. qseecomd imports setuid/setgid/capset/prctl: it opens /dev/smcinvoke as root (main process, works), then drops
+to uid system, and the node is root:root 0600 because recovery has no ueventd rule for it (stock: `/dev/smcinvoke 0660 system drmrpc`).
+SELinux is permissive (avc denied permissive=1), so it is DAC, not policy. Fix: recovery/root/vendor/etc/ueventd.rc with the stock rules for
+qseecom, qce, smcinvoke, qsee_ipc_irq_spss, qti-smmu-proxy, ion, dma_heap/qcom,*; plus chown/chmod of /dev/smcinvoke and /dev/qseecom at the
+top of `on init` in zz_steppe.rc as a fallback. Hypothesis from the imports plus errno 13, not proven; if it still fails, check `ls -lZ /dev/smcinvoke` on the phone.
