@@ -515,3 +515,13 @@ so a push no longer kills a nearly finished build.
 
 **Still open**: weaver (needed only if a PIN/password is set), bootctrl/slot switching, fastbootd untested,
 whether the GUI accepts touch, AVB/vbmeta behaviour on `fastboot flash`.
+
+## 16. First successful CI build (2026-12-01)
+
+Build of d5158dc (ccache under out/) finished: recovery.img 100 MiB, error.log empty, 1h17m cold (ccache hit rate 36%
+on a cold cache, so the cache saved from this run should speed up the next one). `ramdisk-check.txt`: all key files
+present (qseecomd, keymint-service-qti, gatekeeper-service-qti, keystore2, vintf manifest, nt36528_spi.ko, csot fw,
+zz_steppe.rc with the keystore2 override). Only unresolved DT_NEEDED: `libion.so` (qseecomd, libkeymasterdeviceutils) and
+`libdmabufheap.so` (qseecomd, libQSEEComAPI, libkeymasterdeviceutils): qseecomd would not have started, so decryption
+could not work. Fix: the vendor copies from the dump (`vendor/lib64/libion.so`, `libdmabufheap.so`; they only need
+liblog/libc++/libc/libm/libdl) are shipped in `recovery/root/vendor/lib64/`. The next ramdisk-check must show no UNRESOLVED lines.
