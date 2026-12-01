@@ -525,3 +525,15 @@ zz_steppe.rc with the keystore2 override). Only unresolved DT_NEEDED: `libion.so
 `libdmabufheap.so` (qseecomd, libQSEEComAPI, libkeymasterdeviceutils): qseecomd would not have started, so decryption
 could not work. Fix: the vendor copies from the dump (`vendor/lib64/libion.so`, `libdmabufheap.so`; they only need
 liblog/libc++/libc/libm/libdl) are shipped in `recovery/root/vendor/lib64/`. The next ramdisk-check must show no UNRESOLVED lines.
+
+## 17. Third boot test (2026-12-01): services refused to start (rootfs label)
+
+Image of abc4e4b via `fastboot boot`: touch works (NVTCapacitiveTouchScreen, event6), battery shows, system/system_ext/product/
+vendor/vendor_dlkm/system_dlkm/odm/cache/metadata mount from the TWRP UI; /data, persist, firmware-mnt, dsp, bst_firmware, qmcs
+do not. /data: f2fs magic mismatch on sda21 (still encrypted), `Unable to decrypt metadata encryption`.
+Cause (dmesg): `Could not start service: File /vendor/bin/qseecomd (labeled "u:object_r:rootfs:s0") has incorrect label or no
+domain transition from u:r:init:s0` for qseecomd, keymint-qti and gatekeeper (at init and again from our `on boot`). So /dev/qseecom never
+appears, keystore2 aborts with `Cannot connect to Keymint ... HARDWARE_TYPE_UNAVAILABLE`, nothing can decrypt. Libraries are fine.
+Fix: zz_steppe.rc section 4 redefines the three services with `override` + `seclabel u:r:recovery:s0` (like keystore2), user root.
+Untested. Not yet understood: persist/firmware-mnt/dsp/qmcs mount failures from the UI (persist did mount ext4 on sdf6 at init and was
+then unmounted by TWRP; firmware_mnt was mounted by init from modem_a) -> look again once the HAL stack runs.

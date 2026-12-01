@@ -42,3 +42,33 @@ service keystore2 /system/bin/keystore2 /tmp/misc/keystore
     task_profiles ProcessCapacityHigh
     rlimit memlock unlimited unlimited
     seclabel u:r:recovery:s0
+
+# 4) Why qseecomd/keymint/gatekeeper never ran (2026-12-01 boot log): the ramdisk files in /vendor/bin are labeled
+#    u:object_r:rootfs:s0, so init refuses to start the stock service definitions ("has incorrect label or no
+#    domain transition from u:r:init:s0"). Same fix as keystore2 above: define the services here with
+#    `seclabel u:r:recovery:s0` (init then skips the transition lookup). zz_steppe.rc is parsed BEFORE
+#    /vendor/etc/init, so these definitions win and the vendor copies are ignored as duplicates; `override`
+#    also makes it work if the order ever changes. Definitions are the stock ones plus seclabel;
+#    user is root because the recovery ramdisk has no ueventd rule giving system/drmrpc access to /dev/qseecom.
+service vendor.qseecomd /vendor/bin/qseecomd
+    override
+    socket notify-topology stream 660 system drmrpc
+    class core
+    user root
+    group root drmrpc
+    seclabel u:r:recovery:s0
+
+service vendor.keymint-qti /vendor/bin/hw/android.hardware.security.keymint-service-qti
+    override
+    class early_hal
+    user root
+    group system drmrpc
+    seclabel u:r:recovery:s0
+
+service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-service-qti
+    override
+    class early_hal
+    user root
+    group system drmrpc
+    disabled
+    seclabel u:r:recovery:s0
