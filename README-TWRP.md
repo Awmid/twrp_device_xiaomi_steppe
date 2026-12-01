@@ -561,3 +561,16 @@ to uid system, and the node is root:root 0600 because recovery has no ueventd ru
 SELinux is permissive (avc denied permissive=1), so it is DAC, not policy. Fix: recovery/root/vendor/etc/ueventd.rc with the stock rules for
 qseecom, qce, smcinvoke, qsee_ipc_irq_spss, qti-smmu-proxy, ion, dma_heap/qcom,*; plus chown/chmod of /dev/smcinvoke and /dev/qseecom at the
 top of `on init` in zz_steppe.rc as a fallback. Hypothesis from the imports plus errno 13, not proven; if it still fails, check `ls -lZ /dev/smcinvoke` on the phone.
+
+## 20. Sixth boot test (2026-12-01): qseecomd and keymint run, servicemanager refuses them (VINTF)
+
+Image with 43a23f2: `/dev/smcinvoke` is `crw-rw---- system drmrpc`, qseecomd runs as uid system and stays up, keymint-service-qti stays up
+(ps shows both). The EACCES hypothesis was right. /data still locked: keymint reaches "adding keymint service instance" but servicemanager answers
+`Could not find android.hardware.security.keymint.IKeyMintDevice/default in the VINTF manifest` (same for IRemotelyProvisionedComponent and
+gatekeeper's IGatekeeper/default), so keystore2 has no KeyMint ("Cannot connect to Keymint", HARDWARE_TYPE_UNAVAILABLE) and gatekeeper aborts.
+Cause: the recovery servicemanager uses libvintf VintfObjectRecovery, which reads ONLY /system/etc/vintf/manifest.xml and
+/system/etc/vintf/manifest/*.xml. Our declarations were only in /vendor/etc/vintf/manifest.xml (which only TWRP's keymaster probe reads).
+Fix: fragment recovery/root/system/etc/vintf/manifest/steppe-security.xml (same hals; keep in sync with the vendor manifest).
+Also earlier keymint instances logged `Failed to load XML file: /vendor/etc/permissions/android.hardware.hardware_keystore.xml (Error: 3)` ->
+`Failed to set KeyMint version: -1000` -> `Configure failed` (abort); shipped that file from the dump (feature version 400).
+check-ramdisk.sh key files now include the fragment, the permissions xml and vendor/etc/ueventd.rc. Untested.
