@@ -21,4 +21,10 @@ for f in "$R"/vendor/bin/qseecomd "$R"/vendor/bin/hw/* "$R"/vendor/lib64/*.so "$
     have "$n" || echo "UNRESOLVED $n  (needed by $(basename "$f"))"
   done
 done | sort -u
+echo "== dlopen()ed libs named in qseecomd strings (not in DT_NEEDED; 2026-12-01: missing librpmb.so made qseecomd exit 255 'Failed to start listener services')"
+if command -v strings >/dev/null && [ -f "$R/vendor/bin/qseecomd" ]; then
+  strings -a "$R/vendor/bin/qseecomd" | grep -E '^lib[A-Za-z0-9_.+-]*\.so$' | sort -u | while read -r n; do
+    have "$n" || echo "UNRESOLVED $n  (dlopen/strings in qseecomd)"
+  done
+fi
 echo "== done"

@@ -537,3 +537,16 @@ appears, keystore2 aborts with `Cannot connect to Keymint ... HARDWARE_TYPE_UNAV
 Fix: zz_steppe.rc section 4 redefines the three services with `override` + `seclabel u:r:recovery:s0` (like keystore2), user root.
 Untested. Not yet understood: persist/firmware-mnt/dsp/qmcs mount failures from the UI (persist did mount ext4 on sdf6 at init and was
 then unmounted by TWRP; firmware_mnt was mounted by init from modem_a) -> look again once the HAL stack runs.
+
+## 18. Fourth boot test (2026-12-01): services start now, qseecomd dies on dlopen(librpmb.so)
+
+Image of 24865e6: the `seclabel` fix worked (init: "ignored duplicate definition" for the vendor rc files, our overrides start;
+keymint and gatekeeper run). qseecomd opens /dev/smcinvoke fine, then `ListenerMngr: Init dlopen(librpmb.so, RLTD_NOW) is failed ...
+library "librpmb.so" not found` -> `Failed to start listener services` -> exit 255, restarted every 5 s. Keymint cannot reach the
+TEE, so keystore2 still has no KeyMint and /data stays locked. `/dev/qseecom` does not exist on this SoC (listener transport is
+/dev/smcinvoke), so its absence is not a failure signal.
+The listener libs are dlopen()ed, so they are not in DT_NEEDED and check-ramdisk missed them. Names taken from `strings qseecomd`:
+librpmb, libspl, libqisl, libgpt, libops, libdrmtime, libGPreqcancel (libdrmfs was already there). Shipped from the dump into
+recovery/root/vendor/lib64 together with their own deps: libGPreqcancel_svc, libtime_genoff, libdrm (vendor copy),
+vendor.qti.hardware.display.config-V7-ndk, android.hardware.common-V2-ndk (system copy). tools/check-ramdisk.sh now also checks the
+.so names found in qseecomd's strings. Untested; if qseecomd then fails on a different dlopen/TA load the log names it.
