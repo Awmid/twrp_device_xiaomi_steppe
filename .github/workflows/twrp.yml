@@ -21,7 +21,7 @@ on:
 
 concurrency:
   group: twrp-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false   # do not kill a build that is almost done when a new commit is pushed
 
 jobs:
   build:
@@ -107,6 +107,14 @@ jobs:
           git config --global user.email "twrp-ci@users.noreply.github.com"
           git config --global color.ui false
 
+      # ccache between runs (GitHub keeps ~10 GB per repo, so only ccache is cached; the repo sync is not).
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.ccache
+          key: ccache-twrp-${{ github.run_id }}
+          restore-keys: ccache-twrp-
+
       - name: Build recovery.img
         env:
           CI: 'true'
@@ -116,6 +124,19 @@ jobs:
           # script syncs twrp minimal manifest, rsyncs the two checkouts above, lunch twrp_steppe-eng, mka recoveryimage
           set -o pipefail
           ./device_xiaomi_steppe/tools/twrp-build.sh "$GITHUB_WORKSPACE/twrp-src" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.ccache
+          key: ccache-twrp-${{ github.run_id }}
+
+      - name: Check recovery ramdisk
+        if: always()
+        run: |
+          mkdir -p artifacts
+          ./device_xiaomi_steppe/tools/check-ramdisk.sh twrp-src/out/target/product/steppe/recovery/root 2>&1 | tee artifacts/ramdisk-check.txt || true
 
       - name: Collect artifacts
         if: always()

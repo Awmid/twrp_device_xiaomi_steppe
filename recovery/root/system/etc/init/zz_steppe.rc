@@ -13,11 +13,9 @@ on init
 # 2) Decryption. The KeyMint/Gatekeeper/qseecomd binaries, libraries, rc files and VINTF
 #    manifest now live in /vendor of the recovery ramdisk, and init scans /vendor/etc/init
 #    (dmesg: "Parsing file /vendor/etc/init..."), so qseecomd and keymint are started by
-#    their own rc files. TWRP needs a non-empty keymaster version before it will attempt
-#    metadata decryption; its probe reads the vendor manifest, and this forces the legacy
-#    4.x key-blob path (TW_FORCE_KEYMASTER_VER in BoardConfig.mk) if probing still misses.
-on init
-    setprop keymaster_ver 4.0
+#    their own rc files. TWRP's keymaster_ver probe only looks for android.hardware.keymaster (HIDL)
+#    and is merely logged in twrp-16.0; vold/keystore2 talk to the AIDL KeyMint HAL declared in
+#    /vendor/etc/vintf/manifest.xml.
 
 # Gatekeeper's stock rc is `disabled` and only enabled by the SPU property, and a
 # keymint start can race qseecomd probing /dev/qseecom. Re-issue the starts in order

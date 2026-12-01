@@ -227,11 +227,8 @@ TW_INCLUDE_CRYPTO := true
 TW_INCLUDE_CRYPTO_FBE := true
 TW_INCLUDE_FBE_METADATA_DECRYPT := true
 TW_USE_FSCRYPT_POLICY := 2
-# Force the legacy keymaster 4.x key-blob path. TWRP takes the version from the vendor
-# VINTF manifest; when that came back empty ("Using keymaster version ''") it would not
-# even attempt metadata decryption. The device is KeyMint AIDL v4 only, which is exactly
-# what the 4.x fallback speaks. The manifest itself ships in recovery/root/vendor.
-TW_FORCE_KEYMASTER_VER := true
+# (TW_FORCE_KEYMASTER_VER was tried and removed: in twrp-16.0 the keymaster_ver property is only logged,
+# nothing consumes it; decryption goes vold -> keystore2 -> KeyMint AIDL HAL, which ships in recovery/root/vendor.)
 # The stock ROM carries a Thales secure element (android.hardware.secure_element-service-tms)
 # and two weaver HALs (weaver-service.thales / weaver-service-spu-qti).
 TW_INCLUDE_OMAPI := true
@@ -287,17 +284,17 @@ TW_DEVICE_VERSION := steppe-A17-0.1
 # them. Claiming something newer (this block used to say 99.87.36 / 2099-12-31)
 # makes the TA answer KEY_REQUIRES_UPGRADE (-62), the following upgrade is refused
 # (-38) and the DEK never unwraps -- i.e. decryption fails even with a working HAL.
-# Installed ROM: OS4.0.6.0 (Android 17, SPL 2026-08-05 = VENDOR_SECURITY_PATCH below).
-# Bump both together when the ROM moves. Guarded on the product name so
-# lineage_steppe keeps the real PLATFORM_SECURITY_PATCH.
+# Values come from the A17 dump (OS4.0.6.0): system ro.build.version.security_patch=2026-11-01,
+# ro.vendor.build.security_patch=2026-08-05 (= VENDOR_SECURITY_PATCH), release 17. TWRP does not
+# copy these from /system, the recovery's own props are what the KeyMint HAL reports.
+# CONFIRM on the phone: Settings > About > Android security update must read 2026-11-01.
+# Bump together when the ROM moves. Guarded on the product name so lineage_steppe keeps its values.
 # PLATFORM_VERSION_LAST_STABLE is deliberately left at the tree's default (16 on the
 # twrp-16.0 manifest): cts.mk asserts it appears verbatim in
-# cts/tests/tests/os/assets/platform_releases.txt, which only knows 14/15/16, while
-# PLATFORM_VERSION itself is only checked against the CTS version file for non-REL
-# codenames. Overriding it to 17 aborts the build during Make parsing.
+# cts/tests/tests/os/assets/platform_releases.txt, which only knows 14/15/16.
 ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 PLATFORM_VERSION := 17
-PLATFORM_SECURITY_PATCH := 2026-08-05
+PLATFORM_SECURITY_PATCH := 2026-11-01
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 endif
 

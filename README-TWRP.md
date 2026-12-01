@@ -475,3 +475,43 @@ decryption, no battery/charging info and no audio. Causes and fixes, all in one 
    `/storage/usbotg-sda-1..21`. The path now anchors on `4e00000.hsusb/4e00000.dwc3`; the two
    `mi_ext` lines are gone (`/mnt/vendor/mi_ext` does not exist on this device) and
    `TW_INPUT_BLACKLIST` names `uinput-goodix`, the node that actually appears.
+
+## 15. Review of the first boot logs and of commits 21d6e01 / 7aa5559 (2026-12-01)
+
+Logs: `Downloads/twrp logs (before latest 2 commits)` (dmesg, recovery.log, getevent) from the image built
+from 43fa92c.
+
+**What the logs proved**
+- keystore2 fix works: it crashed with signal 6 repeatedly (no KeyMint HAL) and init no longer rebooted.
+- Touch works at kernel level: `nt36528_spi` probes (CSOT panel, fw 0x0B), `NVTCapacitiveTouchScreen` is
+  `/dev/input/event6` (0..719 x 0..1599), firmware found in /etc/firmware. A second node `uinput-goodix`
+  (keys only) exists. Whether the TWRP GUI reacts to touch was not in the logs.
+- Decryption failed because there was no KeyMint HAL (keystore2 abort), `/data` (sda21) stays unmounted.
+- adsp.mdt failed: the `context=u:object_r:firmware_file:s0` mount of modem_a returned EINVAL (the SELinux
+  type does not exist in recovery policy) -> no firmware_mnt -> no battery/audio.
+- `mi_ext` logical partition could not be updated by TWRP (harmless).
+
+**Verdict on 21d6e01 (other agent)**: right: shipping qseecomd + keymint + gatekeeper + libs + vintf manifest;
+dropping `context=` from the modem/bt/qmcs mounts; anchoring the usbotg path; dropping mi_ext lines;
+blacklisting `uinput-goodix`. Wrong or unverifiable, fixed here:
+1. `TW_FORCE_KEYMASTER_VER` + `setprop keymaster_ver 4.0` were a no-op. In twrp-16.0 the property is only
+   logged (checked in the source). The "version ''" line is not why decryption failed. Removed.
+2. Duplicate VINTF: `manifest.xml` and `manifest/android.hardware.security.keymint4-service-qti.xml`
+   declared the same HALs twice (libvintf merges both). Fragment removed.
+3. `PLATFORM_SECURITY_PATCH := 2026-08-05` is the *vendor* patch. The dump's system patch is `2026-11-01`
+   (`ro.build.version.security_patch`), vendor `2026-08-05`. KeyMint binds blobs to the system patch, so it is
+   now 2026-11-01. Confirm on the phone (Settings > About). If the phone is on a different build, change both.
+4. Library closure of the HAL binaries was not shown. The AIDL interface libs (keymint V4, rkp V3,
+   secureclock, sharedsecret, gatekeeper V1), keymaster@4.0/4.1, libgatekeeper, libkeymaster_messages and
+   libtinyxml2 are now also shipped from the dump (harmless if TWRP already has them).
+   `tools/check-ramdisk.sh` (CI step "Check recovery ramdisk", artifact `ramdisk-check.txt`) lists any
+   DT_NEEDED that still cannot be resolved inside the ramdisk.
+
+**7aa5559** (dropping the PLATFORM_VERSION_LAST_STABLE override because cts.mk aborts): correct.
+
+**Caching**: ccache restored/saved with actions/cache (5 GB), `repo sync --optimized-fetch --fail-fast`.
+The source tree itself is not cached (GitHub's 10 GB per-repo cache limit). `cancel-in-progress` is now false
+so a push no longer kills a nearly finished build.
+
+**Still open**: weaver (needed only if a PIN/password is set), bootctrl/slot switching, fastbootd untested,
+whether the GUI accepts touch, AVB/vbmeta behaviour on `fastboot flash`.

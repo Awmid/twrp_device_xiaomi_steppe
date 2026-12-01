@@ -16,7 +16,7 @@ fi
 
 mkdir -p "$SRC" && cd "$SRC"
 [ -d .repo ] || repo init --depth=1 -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b "$BRANCH" </dev/null
-repo sync -c -j8 --no-tags --no-clone-bundle </dev/null
+repo sync -c -j8 --no-tags --no-clone-bundle --optimized-fetch --fail-fast </dev/null
 
 # local trees over the synced ones (the manifest in local_manifests/ is only for the pushed case)
 mkdir -p device/xiaomi
@@ -24,6 +24,12 @@ rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe/"  
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
 
 export ALLOW_MISSING_DEPENDENCIES=true
+# ccache (CI restores/saves ~/.ccache between runs). Same absolute source path every run => good hit rate.
+if command -v ccache >/dev/null; then
+  export USE_CCACHE=1 CCACHE_EXEC="$(command -v ccache)" CCACHE_DIR="${CCACHE_DIR:-$HOME/.ccache}" CCACHE_COMPRESS=1
+  ccache -M "${CCACHE_SIZE:-5G}" >/dev/null || true
+  ccache -z >/dev/null || true
+fi
 # build/envsetup.sh and lunch read unset variables (BUILD_VAR_CACHE_READY ...): keep `set -u` OFF from here on
 set +u
 . build/envsetup.sh
@@ -39,5 +45,6 @@ done
 [ -n "$LUNCHED" ] || { echo "no valid lunch combo found, see the release config list above"; exit 1; }
 echo "lunched: $LUNCHED"
 mka -j"${JOBS:-$(nproc)}" recoveryimage
+command -v ccache >/dev/null && ccache -s | head -12 || true
 ls -l out/target/product/steppe/recovery.img
 echo "Test with:  fastboot boot out/target/product/steppe/recovery.img   (do NOT flash recovery_a first)"
