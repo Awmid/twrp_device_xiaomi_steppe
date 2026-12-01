@@ -594,11 +594,37 @@ refused too and the DEK never unwraps. Same root cause as the A17 thor tree's `d
 Fix (this commit): `PLATFORM_VERSION_LAST_STABLE := 17` next to `PLATFORM_VERSION := 17` in BoardConfig.mk, plus the cts asset patch in
 `tools/twrp-build.sh` (cts.mk aborts the build if LTS is absent from that file, and twrp-16.0's copy stops at 16).
 
-Not changed: `restart vendor.keymint-qti` in zz_steppe.rc. dmesg shows it SIGKILLing the healthy HAL (pid 320) at ~8 s and the restarted
-instance (pid 490) working fine, so it costs a few seconds but is not a failure; it stays until the HAL is proven to start on its own without
-qseecomd already up. Also harmless noise: the empty `keymaster_ver` property (metadata decrypt only logs it) and the missing `/dev/qseecom`
-(this SoC uses `/dev/smcinvoke`).
+Also harmless noise: the empty `keymaster_ver` property (metadata decrypt only logs it) and the missing `/dev/qseecom` (this SoC uses
+`/dev/smcinvoke`). The `restart vendor.keymint-qti` left in this build was assumed harmless here; the next boot test (§22) showed it is
+what actually broke the decrypt.
 
 Verify after flashing: `getprop ro.build.version.release` must be 17, then `/tmp/recovery.log` should show `Successfully decrypted metadata
 encrypted data partition with new block device: '/dev/block/dm-N'` and "User 0 Decrypted Successfully". If -62 still appears, compare
 `ro.build.version.security_patch` with the ROM (`2026-11-01`), then look at spblob/weaver (`/data/system_de/0/spblob/.weaver`).
+
+## 22. Eighth boot test (2026-12-01): the version fix works, but `restart` killed KeyMint mid-decrypt
+
+Same image plus 0d1ce9d (logs in `/home/ahmad-dbl/Downloads/logs`). The version fix is confirmed: `ro.build.version.release=17`,
+`ro.build.version.release_or_codename=17`, `ro.build.version.sdk=36`, `ro.build.version.security_patch=2026-11-01`. The HAL stack is
+healthy again (keymint `Successfully extracted version: 400`, keystore2 `KeyMint device is current version (Some(400))`, `Shared secret
+negotiation concluded successfully`, gatekeeper pid 438), and there is no `-62` anywhere: the keyblob version theory was never exercised.
+
+Decryption still failed, with `Binder exception code TRANSACTION_FAILED` (then `Keystore createOperation returned service specific error: 4`,
+`decryptWithKeyStoreKey failed`, `read_key failed in mountFstab`, `Unable to decrypt metadata encryption`), because keystore2 was talking to
+a **dead** KeyMint binder at the time. Cause is our own `restart vendor.keymint-qti` in `zz_steppe.rc`:
+
+- `[4.459787] init: Sending signal 9 to service 'vendor.keymint-qti' (pid 330) process group...` (from `zz_steppe.rc`, trigger
+  `on property:init.svc.vendor.qseecomd=running`), i.e. a perfectly good HAL was SIGKILLed ~4.5 s after boot.
+- init only respawned it at `[8.751407] ... pid 499`, after the 5 s `vendor.keymint.retry_timer`.
+- TWRP's metadata decrypt ran at uptime 5.69-5.77 s, inside that window. logcat clock offset (~02:11:35 = ~4 s uptime) puts the
+  `TRANSACTION_FAILED` at the same moment.
+
+Fix (this commit): drop `restart vendor.keymint-qti` from that trigger; keep `enable`/`start vendor.gatekeeper_default`. `on boot`
+already starts keymint, and keymint waits for qseecomd by itself (`KeymasterUtils: ... waited 200 ms for qseecomd`), so the restart was
+never needed. Note that `getprop` shows `init.svc.vendor.keymint-qti=running` / `pid 499`, so a post-mortem getprop looks healthy and
+hides the dead window; only dmesg timestamps expose it.
+
+Verify after flashing: dmesg must show no `Sending signal 9 to service 'vendor.keymint-qti'`, and `/tmp/recovery.log` should then show
+`Successfully decrypted metadata encrypted data partition with new block device: '/dev/block/dm-N'` and "User 0 Decrypted Successfully".
+If it still fails, the error text now really does come from the TA, so look for `-62 KEY_REQUIRES_UPGRADE`/`-34` and then at
+spblob/weaver (`/data/system_de/0/spblob/.weaver`).

@@ -24,11 +24,15 @@ on init
 #    and is merely logged in twrp-16.0; vold/keystore2 talk to the AIDL KeyMint HAL declared in
 #    /vendor/etc/vintf/manifest.xml.
 
-# Gatekeeper's stock rc is `disabled` and only enabled by the SPU property, and a
-# keymint start can race qseecomd probing /dev/qseecom. Re-issue the starts in order
-# once qseecomd is up, and again on boot (starting a running service is a no-op).
+# Gatekeeper's stock rc is `disabled` and only enabled by the SPU property, so it is
+# enabled and started here once qseecomd is up; `on boot` re-issues it (no-op if running).
+# Do NOT `restart vendor.keymint-qti` in this trigger: `restart` SIGKILLs a healthy HAL and
+# init only respawns it after the 5 s `vendor.keymint.retry_timer`. Eighth boot test
+# (2026-12-01): kill at uptime 4.459 s, respawn at 8.751 s, TWRP's metadata decrypt at
+# 5.69 s -> `Binder exception code TRANSACTION_FAILED` -> `Unable to decrypt metadata
+# encryption`. keymint is started by `on boot` below and waits for qseecomd itself
+# (KeymasterUtils: "waited N ms for qseecomd"), so the restart was never needed.
 on property:init.svc.vendor.qseecomd=running
-    restart vendor.keymint-qti
     enable vendor.gatekeeper_default
     start vendor.gatekeeper_default
 
