@@ -2,7 +2,14 @@
 # All Rights Reserved.
 # Confidential and Proprietary - Qualcomm Technologies, Inc.
 
-on init
+# Stock starts qseecomd in `on init`. In recovery that races ueventd/init creating /dev/block/bootdevice: at
+# 2026-12-02 boot qseecomd's rpmb_init ran before the symlink existed (6 ms after qseecomd start) ("rpmb: Error finding
+# /dev/block/bootdevice (error no: 2)"), so the RPMB listener stayed uninitialised ("rpmb read operation on
+# invalid RPMB device!!") and the KeyMint TA failed begin() on the metadata keyblob with -8. The same ramdisk had
+# decrypted fine one boot earlier, i.e. it is a timing race. `fs` runs after the symlink exists (the same
+# trigger mounts /vendor/firmware_mnt through /dev/block/bootdevice/by-name); `wait` makes it explicit.
+on fs
+    wait /dev/block/bootdevice 5
     start vendor.qseecomd
 
 service vendor.qseecomd /vendor/bin/qseecomd

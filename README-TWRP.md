@@ -688,3 +688,23 @@ gatekeeper (it aborted once with "TimedRetryForwarder ... BUSY" before its resta
 Not explained yet: the TWRP Mount page was empty on this boot. The log has no GUI/list errors; /data, /metadata, /cache are mounted. Only /super is dumped in
 the partition listing after "Updating partition details". Needs a screenshot of the page and the previous build's behavior before guessing. Also noted: keystore2 spams
 "Waited one second for ISecureElement/eSE1" (StrongBox lookup, ro.boot.hwc=Global so the eSE service is not started); harmless so far.
+
+## 25. Eleventh step (2026-12-02 23:01 logs of the 801cb4c image): back to "unable to decrypt metadata" at start, qseecomd/RPMB race
+
+Symptom: TWRP shows "wrong credential" from the start again. recovery.log: `Unable to decrypt metadata encryption`, `Unable to mount '/data'`.
+The weaver part works now: `vendor.miweaver` runs and `Found android.hardware.weaver.IWeaver/default in recovery VINTF manifest` (servicemanager); it was never reached because
+metadata decrypt failed first, exactly like the ninth test:
+
+    qseecomd 04:43:42.100  rpmb: Error finding /dev/block/bootdevice (error no: 2)      <- rpmb_init
+    ...
+    qseecomd 15:00:06.934  rpmb: rpmb read operation on invalid RPMB device!!  (CMD 258, status -1, twice)
+    KeymasterUtils: IKMHal_sendCmd failed with rsp_header->status: -8 -> keystore2 INCOMPATIBLE_BLOCK_MODE -> decryptWithKeystoreKey failed
+
+No `rpmb_ufs: Unable to open /dev/0:0:0:49476` this time (the node is `system system` on the phone, so §23 holds), but the RPMB listener never initialised: `vendor/etc/init/qseecomd.rc`
+starts qseecomd in `on init` (04:43:42.094) and rpmb_init looks for `/dev/block/bootdevice` at .100; that symlink only exists a few ms later (the `fs` trigger mounts
+`/vendor/firmware_mnt` through `/dev/block/bootdevice/by-name` at .119). The cb4f0cc image decrypted fine with the same rpmb code, so this is a timing race, not a regression from the
+weaver change (the weaver service starts at .78, long after). It also confirms the -8 from §23 really is "RPMB unusable" (hypothesis in §23 now supported by two independent failures with the same signature).
+
+Fix: our copy of `qseecomd.rc` starts qseecomd in `on fs` after `wait /dev/block/bootdevice 5` instead of `on init`. Verify: no `rpmb: Error finding /dev/block/bootdevice` and no
+`invalid RPMB device` in logcat; recovery.log shows `Successfully decrypted metadata encrypted data partition`, then the weaver/gatekeeper path from §24 gets its first real test.
+Still open: empty Mount page (§24). Needs a screenshot and the TWRP partition list from a boot where /data decrypts.
