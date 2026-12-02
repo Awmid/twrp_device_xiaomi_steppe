@@ -708,3 +708,24 @@ weaver change (the weaver service starts at .78, long after). It also confirms t
 Fix: our copy of `qseecomd.rc` starts qseecomd in `on fs` after `wait /dev/block/bootdevice 5` instead of `on init`. Verify: no `rpmb: Error finding /dev/block/bootdevice` and no
 `invalid RPMB device` in logcat; recovery.log shows `Successfully decrypted metadata encrypted data partition`, then the weaver/gatekeeper path from §24 gets its first real test.
 Still open: empty Mount page (§24). Needs a screenshot and the TWRP partition list from a boot where /data decrypts.
+
+## 26. Twelfth step (2026-12-03 01:01 logs of the a989f58 image): metadata decrypt OK, weaver HAL cannot open its TEE session (ret=11)
+
+State: no failure at start any more. `Successfully decrypted metadata encrypted data partition`, /data mounted (dm-11), `vendor.miweaver` registered both AIDL services, TWRP finds IWeaver and calls it.
+PIN entry still ends in "wrong password" because the weaver HAL fails inside its own TEE session open, so TWRP gets no key size (`Failed to get weaver key size` -> `Failed to decrypt user 0`):
+
+    authsecret-service: GETCONFIG API ENTRY -> mi_weaver-impl GetSlots
+    GPMTEEC: openSession: openSession ret=11 -> TEEC_MTEE_OpenSession failed: 11 -> TEEC_OpenSession failed: 0xffff0000, origin: 2 (4 attempts, 3 ms each)
+    mi_weaver-impl: GetSlots acquireSession failed
+
+What was ruled out (live on the phone, 2026-12-03):
+* libs/service/VINTF: all fine (service starts, `Found android.hardware.weaver.IWeaver/default in recovery VINTF manifest`).
+* The weaver process holds an smcinvoke object fd (`anon_inode:qtee-5`), `/dev/dma_heap/qcom,qseecom-ta` exists, /vendor/firmware_mnt is mounted (sde5).
+* /mnt/vendor/persist: TWRP mounts it for 3 ms to read `time/ats_2` (FixupTimeOnBoot) and unmounts it again; qseecomd's GPFS listener then logs `Partition not mounted, retry 0..10`.
+  Mounting persist by hand and retrying the PIN gave the identical ret=11 within 3 ms and no qseecomd/DrmLib activity, so persist is NOT the cause of ret=11 (it may still matter later; GPFS wants it mounted).
+
+Not known: what ret=11 means (could be a QTEE app/user error, a Mink error, or errno EAGAIN). The weaver TA is not among the TAs in firmware_mnt/image (the three UUID-named ones there are eSE related), so it is probably inside tz.img.
+Weak leads: the weaver binary reads `ro.arch` and `persist.vendor.remoteauth.config`; both are unset in recovery and the dump gives no stock value (set at runtime).
+Next: capture ground truth from the booted ROM (not recovery): `getprop | grep -iE "ro.arch|remoteauth|authsecret"`, `logcat -b all | grep -iE "miweaver|GPTEE|GPMTEEC|authsecret"` from boot, and `ls -l /proc/$(pidof android.hardware.weaver)/fd`; then diff against recovery.
+
+Mount page: empty in every boot where /data is mounted but user 0 is not decrypted (3 of 3 such boots), present when metadata decrypt fails. Looks like TWRP state, not a tree bug; revisit once the PIN works.
