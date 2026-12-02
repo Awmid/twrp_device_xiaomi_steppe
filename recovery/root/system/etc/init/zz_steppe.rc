@@ -40,11 +40,13 @@ on init
 on property:init.svc.vendor.qseecomd=running
     enable vendor.gatekeeper_default
     start vendor.gatekeeper_default
+    start vendor.miweaver
 
 on boot
     start vendor.qseecomd
     start vendor.keymint-qti
     start vendor.gatekeeper_default
+    start vendor.miweaver
 
 # 3) keystore2 is `critical window=0` in AOSP: "reboot to bootloader if it crashes more than 4 times before
 #    sys.boot_completed". Recovery never sets sys.boot_completed and keystore2 cannot work here without the
@@ -87,4 +89,19 @@ service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-ser
     user root
     group system drmrpc
     disabled
+    seclabel u:r:recovery:s0
+
+# 5) Weaver. TWRP's LSKF unlock ("Attempting to unlock the user's LSKF-based SP protector") needs
+#    android.hardware.weaver.IWeaver/default. Ninth boot test (2026-12-02 00:37 logs): metadata decrypt
+#    succeeded, then `Get_Weaver_Data / using weaver / Failed to get weaver service` and servicemanager:
+#    "Could not find android.hardware.weaver.IWeaver/default in the VINTF manifest". On this phone weaver is
+#    Xiaomi's MiWeaver, /odm/bin/hw/android.hardware.weaver (stock rc: odm/etc/init/android.hardware.weaver.rc,
+#    service miweaver_hal_service, user system, group system drmrpc), which also registers
+#    vendor.xiaomi.hardware.miauthsecretd.ICpaceService/default. The stock odm manifest declares IWeaver v2.
+#    It talks to its TA through libGPTEE_vendor -> libGPMTEEC_vendor (dlopen) -> libminkdescriptor/smcinvoke,
+#    so qseecomd must be up first. Same label problem as section 4, hence seclabel recovery; user root.
+service vendor.miweaver /vendor/bin/hw/android.hardware.weaver
+    class early_hal
+    user root
+    group system drmrpc
     seclabel u:r:recovery:s0

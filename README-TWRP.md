@@ -662,3 +662,29 @@ next suspects: keymint TA wants `/mnt/vendor/persist` or `/data/vendor/...` list
 
 Note: `README-plan.txt` (kept outside the repo, in `my own device tree repos (steppe)/`) was deleted by accident and has been restored from the
 trash; its entries for the seventh to ninth boot tests are in it.
+
+## 24. Tenth step (2026-12-02 00:37 logs of the cb4f0cc image): metadata decrypt works, weaver service missing
+
+Result of §23: the RPMB fix worked. `Successfully decrypted metadata encrypted data partition with new block device: '/dev/block/mapper/userdata'`,
+`/data` is mounted (dm-11, f2fs, inlinecrypt) and TWRP now asks for the PIN instead of failing at start. Entering the PIN spins and ends in "wrong password":
+
+    Attempting to unlock the user's LSKF-based SP protector
+    Get_Weaver_Data / using weaver / Failed to get weaver service / Failed to decrypt user 0
+    servicemanager: Could not find android.hardware.weaver.IWeaver/default in the VINTF manifest
+
+So the password is never checked; "wrong password" is TWRP's generic message for this failure. The ~spinner time is TWRP retrying the HIDL weaver@1.0 lookup every 100 ms.
+
+Cause: nothing in the ramdisk provides IWeaver. On this phone weaver is Xiaomi's MiWeaver: `/odm/bin/hw/android.hardware.weaver` (stock `odm/etc/init/android.hardware.weaver.rc`,
+service `miweaver_hal_service`, user system, group system drmrpc; stock `odm/etc/vintf/manifest/android.hardware.weaver.xml` declares IWeaver v2 and
+`vendor.xiaomi.hardware.miauthsecretd.ICpaceService/default`). The vendor partition also has Thales/SPU weaver binaries but only MiWeaver is declared and started.
+NEEDED: libmisight, libGPTEE_vendor (dlopen()s libGPMTEEC_vendor, which uses libminkdescriptor/libdmabufheap, already shipped), android.hardware.weaver-V2-ndk,
+vendor.xiaomi.hardware.miauthsecretd-V1-ndk, libjsoncpp.
+
+Fix (this commit): binary and 6 libs copied from the OS3.0.313 dump into `recovery/root/vendor/{bin/hw,lib64}`; `zz_steppe.rc` section 5 defines `vendor.miweaver`
+(seclabel recovery, user root, started once qseecomd is running and on boot); IWeaver v2 and ICpaceService declared in `system/etc/vintf/manifest/steppe-security.xml`
+and both vendor manifests; `tools/check-ramdisk.sh` checks the binary. Untested: the weaver TA may still fail to load (look for `miweaver`/`GPTEE`/`TEEC` lines in logcat), and
+gatekeeper (it aborted once with "TimedRetryForwarder ... BUSY" before its restart at +5 s, then ran) is the next hop after weaver.
+
+Not explained yet: the TWRP Mount page was empty on this boot. The log has no GUI/list errors; /data, /metadata, /cache are mounted. Only /super is dumped in
+the partition listing after "Updating partition details". Needs a screenshot of the page and the previous build's behavior before guessing. Also noted: keystore2 spams
+"Waited one second for ISecureElement/eSE1" (StrongBox lookup, ro.boot.hwc=Global so the eSE service is not started); harmless so far.
