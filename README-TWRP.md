@@ -756,3 +756,17 @@ Leads from the stock dump: `vendor/bin/hlosminkdaemon` (service `vendor.minkdaem
 its TA list does not name weaver though. firmware_mnt/image has UUID-named GP TAs plus miriskm, mkeybag, secauth, smplap, mlipay..., none obviously weaver. Unknown which TA/object MiWeaver talks to.
 Next: ground truth from the booted ROM right after a PIN unlock (weaver is lazy): `logcat -b all -d | grep -iE "GPMTEEC|GPTEE|minkdaemon|ssgtzd|miweaver|mi_weaver|authsecret|qwes|AppLoader"`,
 `ps -AZ | grep -iE "mink|qwes|ssgtz|weaver|auth|tee|qseecom"`, `getprop | grep init.svc | grep -iE "mink|qwes|ssgtz|tee|auth|weaver"`, `ls -lZ /dev/socket | grep -iE "mink|qwes|ssgtz|opener"`; diff against recovery.
+
+## 29. Booted-ROM comparison after PIN unlock (2026-12-03 23:14) and the hlosminkdaemon experiment
+
+Stock facts from Ahmad's Termux root shell: weaver runs in `u:r:hal_miweaver_default:s0` (uid system); qseecomd in `u:r:tee:s0`; `hlosminkdaemon` (`vendor_hlosminkdaemon`), `qwesd` and `miweaver_hal_service` all running
+(`init.svc.vendor.minkdaemon`, `init.svc.vendor.qwesd`, `init.svc.miweaver_hal_service`); sockets `/dev/socket/hlos_mink_opener` (system:system) and `/dev/socket/ssgtzd` (system:vendor_ssgtzd). Start order by pid: qseecomd 528, minkdaemon 639, weaver 1580, qwesd 1816.
+The stock logcat had no GPTEE/GPMTEEC lines at all: on a user build the HAL's D-level logs are dropped, so a successful session leaves no trace; this comparison is therefore by process/service list only.
+
+Difference worth testing: the recovery has no hlosminkdaemon (nor qwesd). Static facts: it uses IAppLoader to load TAs (`Load app %s succeeded`), reads `/vendor/etc/ssg/ta_config.json`, serves the Mink opener sockets and holds `CRegisterTABufferCBO_UID`.
+Whether the weaver TA depends on it is a HYPOTHESIS (its TA list names rtice/qwes/tzsc/ConnectionSecurity, not weaver).
+
+Experiment (this commit): ship hlosminkdaemon + its missing libs (libqmi_cci, libqmi_encdec, libqmi_csi, libqmi_common_so, libqrtr, libminksocket_vendor, libvmmem) and `vendor/etc/ssg/ta_config.json`;
+`zz_steppe.rc` section 6 defines `vendor.minkdaemon` (stock options, numeric gids 2912/3010 because the recovery group file lacks the names, seclabel recovery) and starts it with qseecomd/on boot, before miweaver.
+It may idle or fail on QRTR/QMI (no modem in recovery); that alone says nothing. Read: does `vendor.minkdaemon` stay running, and does `openSession ret=11` change?
+Not tried and low probability: running the HAL in a custom `hal_miweaver_default` domain (userspace sends no label). Not tried: qwesd.

@@ -40,12 +40,14 @@ on init
 on property:init.svc.vendor.qseecomd=running
     enable vendor.gatekeeper_default
     start vendor.gatekeeper_default
+    start vendor.minkdaemon
     start vendor.miweaver
 
 on boot
     start vendor.qseecomd
     start vendor.keymint-qti
     start vendor.gatekeeper_default
+    start vendor.minkdaemon
     start vendor.miweaver
 
 # 3) keystore2 is `critical window=0` in AOSP: "reboot to bootloader if it crashes more than 4 times before
@@ -107,4 +109,18 @@ service vendor.miweaver /vendor/bin/hw/android.hardware.weaver
     class early_hal
     user system
     group system drmrpc
+    seclabel u:r:recovery:s0
+
+# 6) HLOS Mink daemon. Stock runs it (vendor/etc/init/hlosminkdaemon.rc, service vendor.minkdaemon, class early_hal, user system,
+#    group system oem_2912 wakelock, sockets ssgtzd + hlos_mink_opener); it loads TAs through IAppLoader and serves the
+#    Mink opener sockets. The booted ROM shows it running next to qseecomd and the weaver HAL, and the recovery had nothing like it.
+#    HYPOTHESIS (2026-12-03, step 15): the weaver TA/service is only reachable once it is up; without it QTEE answers
+#    openSession with result=11 after 2-3 ms. Numeric gids because the recovery group file lacks oem_2912/wakelock.
+service vendor.minkdaemon /vendor/bin/hlosminkdaemon
+    class early_hal
+    user system
+    group system 2912 3010
+    capabilities WAKE_ALARM BLOCK_SUSPEND
+    socket ssgtzd stream 0660 system 2912
+    socket hlos_mink_opener stream 0660 system system
     seclabel u:r:recovery:s0
