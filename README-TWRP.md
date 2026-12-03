@@ -729,3 +729,13 @@ Weak leads: the weaver binary reads `ro.arch` and `persist.vendor.remoteauth.con
 Next: capture ground truth from the booted ROM (not recovery): `getprop | grep -iE "ro.arch|remoteauth|authsecret"`, `logcat -b all | grep -iE "miweaver|GPTEE|GPMTEEC|authsecret"` from boot, and `ls -l /proc/$(pidof android.hardware.weaver)/fd`; then diff against recovery.
 
 Mount page: empty in every boot where /data is mounted but user 0 is not decrypted (3 of 3 such boots), present when metadata decrypt fails. Looks like TWRP state, not a tree bug; revisit once the PIN works.
+
+## 27. Booted-ROM comparison and the next experiment (2026-12-03)
+
+Ahmad ran the checks on the normal ROM (Termux root shell). Stock: `persist.vendor.remoteauth.config=2` (the weaver HAL sets it itself, "Set property MI_AUTHSECRET_PROP to 2", after a successful init, so it is an output, not an input),
+`ro.arch` is NOT set on stock either (so that lead is dead), `sys.locksettings.remoteauth.enable=true`. The stock weaver process runs as uid **system** and holds two QTEE objects (`qtee-23` client env, `qtee-30` the open TA session) plus binder,
+a socket and trace_marker; no device nodes besides smcinvoke. Its boot logcat was already rotated out, so no stock log of the session open.
+
+Difference left: we run it as root (`user root`) with seclabel recovery. QTEE receives the caller's credentials with an invoke, and a GP TA/app client may restrict who can open a session; keymint/gatekeeper work as root but have their own policy.
+Experiment (this commit): `vendor.miweaver` runs as `user system`, `group system drmrpc` like stock. Untested; if ret=11 persists the uid is not it, and the remaining differences are the SELinux label the caller reports and anything the stock init does before the HAL starts
+(e.g. properties, the order against the other Xiaomi secure HALs).

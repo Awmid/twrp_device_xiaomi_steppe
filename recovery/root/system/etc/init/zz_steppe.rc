@@ -99,9 +99,12 @@ service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-ser
 #    service miweaver_hal_service, user system, group system drmrpc), which also registers
 #    vendor.xiaomi.hardware.miauthsecretd.ICpaceService/default. The stock odm manifest declares IWeaver v2.
 #    It talks to its TA through libGPTEE_vendor -> libGPMTEEC_vendor (dlopen) -> libminkdescriptor/smcinvoke,
-#    so qseecomd must be up first. Same label problem as section 4, hence seclabel recovery; user root.
+#    so qseecomd must be up first. seclabel recovery as in section 4. User is system like stock: with user root
+#    the HAL's GPMTEEC openSession failed instantly with ret=11 (2026-12-03 test); the stock process runs as
+#    system and QTEE sees the caller's credentials, so root is the one thing that differs. It only opens
+#    /dev/smcinvoke (system:drmrpc 0660) and a dma heap (0444), so no root is needed.
 service vendor.miweaver /vendor/bin/hw/android.hardware.weaver
     class early_hal
-    user root
+    user system
     group system drmrpc
     seclabel u:r:recovery:s0
