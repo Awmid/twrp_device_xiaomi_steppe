@@ -739,3 +739,20 @@ a socket and trace_marker; no device nodes besides smcinvoke. Its boot logcat wa
 Difference left: we run it as root (`user root`) with seclabel recovery. QTEE receives the caller's credentials with an invoke, and a GP TA/app client may restrict who can open a session; keymint/gatekeeper work as root but have their own policy.
 Experiment (this commit): `vendor.miweaver` runs as `user system`, `group system drmrpc` like stock. Untested; if ret=11 persists the uid is not it, and the remaining differences are the SELinux label the caller reports and anything the stock init does before the HAL starts
 (e.g. properties, the order against the other Xiaomi secure HALs).
+
+## 28. `user system` did not help; kernel trace of the failing call (2026-12-03 15:10, phone in recovery)
+
+`vendor.miweaver` as uid system (confirmed with `ps`) still ends in `openSession ret=11` x4, then `GetSlots acquireSession failed`. So the uid is not the cause.
+
+Kernel trace (mounted tracefs, enabled `smci:*`, triggered with `adb shell twrp decrypt 0000`; that call blocks for minutes, kill the adb process):
+`process_invoke_req_handle/_wait` on `qtee-4` (the object the HAL got from smcinvoke), then one `cbo_dispatch_handle` on the HAL's own callback object (`cbo-android.hardwar-3`, op 0xffff) and
+`process_invoke_req_ret: ... result=11 ret=0`, 2-3 ms after the request, 4 times. Meaning: the ioctl itself succeeds (ret=0), QTEE answers with a service-level error 11 (Mink Object_ERROR_USERBASE=10 +1, i.e. the first user error of the callee), and no
+file/storage listener work happens in between (no qseecomd/DrmLib activity). So QTEE refuses/does not find what the HAL asks for almost immediately; this looks like "the weaver TA/service is not available in TZ" rather than a slow load failure or a missing file.
+
+Userspace credential check (static): libminkdescriptor.so calls only `getuid` (no libselinux, no getcon) so the caller label is not sent from userspace. An outside suggestion was to run the HAL in the stock SELinux domain
+`hal_miweaver_default` (stock label `u:object_r:hal_miweaver_default_exec:s0` for android.hardware.weaver). The kernel si_core/smcinvoke driver could in theory forward a label, but nothing seen supports it, so it stays a low-probability fallback, not the next step.
+
+Leads from the stock dump: `vendor/bin/hlosminkdaemon` (service `vendor.minkdaemon`, class early_hal, user system, sockets `ssgtzd` + `hlos_mink_opener`, uses IAppLoader to load TAs listed in `/vendor/etc/ssg/ta_config.json`: rtice, qwes, tzsc, ConnectionSecurity) is not in our ramdisk;
+its TA list does not name weaver though. firmware_mnt/image has UUID-named GP TAs plus miriskm, mkeybag, secauth, smplap, mlipay..., none obviously weaver. Unknown which TA/object MiWeaver talks to.
+Next: ground truth from the booted ROM right after a PIN unlock (weaver is lazy): `logcat -b all -d | grep -iE "GPMTEEC|GPTEE|minkdaemon|ssgtzd|miweaver|mi_weaver|authsecret|qwes|AppLoader"`,
+`ps -AZ | grep -iE "mink|qwes|ssgtz|weaver|auth|tee|qseecom"`, `getprop | grep init.svc | grep -iE "mink|qwes|ssgtz|tee|auth|weaver"`, `ls -lZ /dev/socket | grep -iE "mink|qwes|ssgtz|opener"`; diff against recovery.
