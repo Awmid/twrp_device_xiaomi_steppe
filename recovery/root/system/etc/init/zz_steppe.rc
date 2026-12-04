@@ -42,10 +42,10 @@ on property:init.svc.vendor.qseecomd=running
     start vendor.gatekeeper_default
     start vendor.minkdaemon
     start vendor.miweaver
+    start steppe_keymint_start
 
 on boot
     start vendor.qseecomd
-    start vendor.keymint-qti
     start vendor.gatekeeper_default
     start vendor.minkdaemon
     start vendor.miweaver
@@ -78,9 +78,22 @@ service vendor.qseecomd /vendor/bin/qseecomd
     group root drmrpc
     seclabel u:r:recovery:s0
 
+# 4b) Ordering (2026-12-04 boot, "wrong credentials" before typing anything): TWRP's partition setup mounts the real
+#     vendor/odm and SIGKILLs every HAL that holds files there (qseecomd, keymint, gatekeeper, minkdaemon, weaver), and init then
+#     respawns each one on its own 5 s timer. In that boot keymint came back 0.6 s BEFORE qseecomd; TWRP's metadata decrypt hit it
+#     at once and KeyMint returned -8 (no qseecomd/RPMB listener). So keymint is now `disabled`+`oneshot` (init never respawns it
+#     by itself) and is only started by steppe_keymint_start, 1 s after qseecomd reports running, on every qseecomd (re)start.
+service steppe_keymint_start /system/bin/sh -c "sleep 1; setprop ctl.start vendor.keymint-qti"
+    oneshot
+    disabled
+    user root
+    seclabel u:r:recovery:s0
+
 service vendor.keymint-qti /vendor/bin/hw/android.hardware.security.keymint-service-qti
     override
     class early_hal
+    disabled
+    oneshot
     user root
     group system drmrpc
     seclabel u:r:recovery:s0
@@ -105,7 +118,10 @@ service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-ser
 #    the HAL's GPMTEEC openSession failed instantly with ret=11 (2026-12-03 test); the stock process runs as
 #    system and QTEE sees the caller's credentials, so root is the one thing that differs. It only opens
 #    /dev/smcinvoke (system:drmrpc 0660) and a dma heap (0444), so no root is needed.
-service vendor.miweaver /vendor/bin/hw/android.hardware.weaver
+# Path is /odm/...: once TWRP mounts the real vendor over /vendor, /vendor/bin/hw/android.hardware.weaver no longer exists
+# (init: "Cannot find '/vendor/bin/hw/android.hardware.weaver'" on restart); the stock odm has it, and the ramdisk ships a copy
+# in /odm for the early start.
+service vendor.miweaver /odm/bin/hw/android.hardware.weaver
     class early_hal
     user system
     group system drmrpc

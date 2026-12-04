@@ -781,3 +781,16 @@ The MiWeaver TA is `image/8AAAF201-2460-0010-AABB-CCDD00000006.mbn` on modem_a (
 Change (untested): ship `vendor/lib64/libtaautoload.so`; `tools/check-ramdisk.sh` checks it. Read next boot: `logcat -b all -d | grep -iE "MinkDaemon|autoload"` should show "Autoload is active"; then whether `openSession ret=11` changes.
 Other daemon noise (not changed): `_openVMService` connect errno 22, qwesd wakelock errno 13, `/data/vendor/qwes` missing.
 Reference-tree survey: see README-plan.txt update 2026-12-04; no TWRP tree here handles TEE-based MiWeaver, none ships libtaautoload.
+
+## 31. "Wrong credentials" before typing anything: TWRP kills the HALs, init respawns them out of order (2026-12-04, logs `Downloads/logs/boot17`)
+
+707141a boot: `MinkDaemon: Autoload is active` (libtaautoload.so loads), but metadata decrypt failed (`decryptWithKeystoreKey failed`, KeyMint -8), so weaver was never called; the autoload hypothesis from section 30 is still untested.
+
+Timeline (dmesg s): `recovery` starts 4.286; real vendor (erofs dm-5) and odm (dm-0) are mounted 4.46-4.50; `lsof` runs and init logs SIGKILL for qseecomd/keymint/gatekeeper/minkdaemon/weaver (TWRP unmounts /vendor/firmware_mnt and kills the holders); TWRP exits 255 at 5.014 and init restarts it at 9.288, which kills the (just respawned) HALs again at ~9.6. Each HAL is respawned by init on its own ~5 s timer: keymint 13.54, qseecomd 14.14. TWRP's decrypt blocked until the keymint binder appeared and called it at ~13.7, 0.4 s before qseecomd was back -> KeyMint -8 -> "wrong credentials". When the order happens to be qseecomd first, decrypt works; that is the nondeterminism seen over several boots.
+Mount page: /data not mounted (this failure) lists the partitions; /data mounted but user 0 locked shows an empty list.
+
+Second finding: after the real /vendor is mounted init cannot start `/vendor/bin/hw/android.hardware.weaver` (stock vendor has no such file; weaver lives in odm).
+
+Changes (untested): `zz_steppe.rc` makes `vendor.keymint-qti` `disabled`+`oneshot`; new oneshot `steppe_keymint_start` (`sleep 1; setprop ctl.start vendor.keymint-qti`) is started by the `init.svc.vendor.qseecomd=running` trigger, i.e. keymint only comes up after qseecomd, also after each respawn; `on boot` and the vendor keymint rc no longer start keymint. `vendor.miweaver` now execs `/odm/bin/hw/android.hardware.weaver` (ramdisk ships `odm/bin/hw/android.hardware.weaver`, byte-identical to stock).
+Read next boot: no "wrong credentials" before typing; `logcat | grep -E "steppe_keymint|keymint-qti|GPMTEEC|Autoload"`; if /data mounts and a PIN is entered, whether `openSession ret=11` changes.
+Possible follow-up if TWRP's kill still hits at a bad moment: stop TWRP killing the HALs (keep them from holding /vendor/firmware_mnt files) or restart the stack once after TWRP's mounts finish.

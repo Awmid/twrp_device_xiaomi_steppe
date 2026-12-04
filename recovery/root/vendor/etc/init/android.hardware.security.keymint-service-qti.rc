@@ -2,8 +2,7 @@
 # All Rights Reserved.
 # Confidential and Proprietary - Qualcomm Technologies, Inc.
 
-on init
-    start vendor.keymint-qti
+# `on init start vendor.keymint-qti` removed: keymint is started by steppe_keymint_start in zz_steppe.rc after qseecomd.
 
 service vendor.keymint-qti /vendor/bin/hw/android.hardware.security.keymint-service-qti
     class early_hal
