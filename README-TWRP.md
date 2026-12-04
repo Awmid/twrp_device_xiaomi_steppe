@@ -770,3 +770,14 @@ Experiment (this commit): ship hlosminkdaemon + its missing libs (libqmi_cci, li
 `zz_steppe.rc` section 6 defines `vendor.minkdaemon` (stock options, numeric gids 2912/3010 because the recovery group file lacks the names, seclabel recovery) and starts it with qseecomd/on boot, before miweaver.
 It may idle or fail on QRTR/QMI (no modem in recovery); that alone says nothing. Read: does `vendor.minkdaemon` stay running, and does `openSession ret=11` change?
 Not tried and low probability: running the HAL in a custom `hal_miweaver_default` domain (userspace sends no label). Not tried: qwesd.
+
+## 30. hlosminkdaemon test result and the missing libtaautoload.so (2026-12-04)
+
+3d091bd boot (logs 07:25): `vendor.minkdaemon` (pid 424) stays running (futex wait), but GPMTEEC `openSession ret=11` is unchanged (4 retries, 2-3 ms each). So the daemon being up does not fix it.
+
+The daemon log shows why it is only half working: `Autoload feature not supported error dlopen failed: library "libtaautoload.so" not found`. Stock has `vendor/lib64/libtaautoload.so` (deps libminkdescriptor, libjsoncpp, libdmabufheap; exports registerService/deregisterService, implements CRequestTABuffer, reads TA images by UUID, "Failed to open b00 File"). Without it the daemon cannot hand TA binaries to QTEE.
+The MiWeaver TA is `image/8AAAF201-2460-0010-AABB-CCDD00000006.mbn` on modem_a (strings: "Mi Weaver Trusted Application", CPaceServer, CPaceLock). It is not in ta_config.json's lists, so autoload by UUID is the likely path.
+
+Change (untested): ship `vendor/lib64/libtaautoload.so`; `tools/check-ramdisk.sh` checks it. Read next boot: `logcat -b all -d | grep -iE "MinkDaemon|autoload"` should show "Autoload is active"; then whether `openSession ret=11` changes.
+Other daemon noise (not changed): `_openVMService` connect errno 22, qwesd wakelock errno 13, `/data/vendor/qwes` missing.
+Reference-tree survey: see README-plan.txt update 2026-12-04; no TWRP tree here handles TEE-based MiWeaver, none ships libtaautoload.
