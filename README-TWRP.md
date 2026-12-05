@@ -794,3 +794,9 @@ Second finding: after the real /vendor is mounted init cannot start `/vendor/bin
 Changes (untested): `zz_steppe.rc` makes `vendor.keymint-qti` `disabled`+`oneshot`; new oneshot `steppe_keymint_start` (`sleep 1; setprop ctl.start vendor.keymint-qti`) is started by the `init.svc.vendor.qseecomd=running` trigger, i.e. keymint only comes up after qseecomd, also after each respawn; `on boot` and the vendor keymint rc no longer start keymint. `vendor.miweaver` now execs `/odm/bin/hw/android.hardware.weaver` (ramdisk ships `odm/bin/hw/android.hardware.weaver`, byte-identical to stock).
 Read next boot: no "wrong credentials" before typing; `logcat | grep -E "steppe_keymint|keymint-qti|GPMTEEC|Autoload"`; if /data mounts and a PIN is entered, whether `openSession ret=11` changes.
 Possible follow-up if TWRP's kill still hits at a bad moment: stop TWRP killing the HALs (keep them from holding /vendor/firmware_mnt files) or restart the stack once after TWRP's mounts finish.
+
+## 32. Weaver TA opens once persist is mounted (2026-12-05, logs `Downloads/logs/boot18`)
+
+With `libtaautoload.so` (section 30) minkdaemon loads `image/8AAAF201-2460-0010-AABB-CCDD00000006.mbn`, the MiWeaver TA runs, and `ret=11` became `TEEC_OpenSession failed: 0xffff0007` (TEE_ERROR_BAD_STATE from the TA). qseecomd's GPFS listener meanwhile printed `Using GPFS persist mount path ... = /mnt/vendor/persist` followed by `Partition not mounted, retry : N` thousands of times: the TA's secure storage is on persist and nothing mounted it in recovery (TWRP only creates the folder).
+Manual test: `mount -t ext4 -o ro,nosuid,nodev,noatime /dev/block/sdf6 /mnt/vendor/persist` in the running recovery, then PIN decrypt worked (reported by Ahmad).
+Ramdisk change: `steppe_persist_keeper` in zz_steppe.rc section 7 (mounts persist rw like stock, re-mounts if TWRP unmounts it), started in `on fs`. The tested image did not yet contain the section 31 keymint-ordering change.

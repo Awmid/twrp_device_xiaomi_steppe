@@ -140,3 +140,20 @@ service vendor.minkdaemon /vendor/bin/hlosminkdaemon
     socket ssgtzd stream 0660 system 2912
     socket hlos_mink_opener stream 0660 system system
     seclabel u:r:recovery:s0
+
+# 7) persist for the weaver TA's secure storage (2026-12-05 boot, first boot with libtaautoload.so): minkdaemon now loads
+#    8AAAF201-...0006.mbn from /vendor/firmware_mnt/image (File Size 145772), the TA runs, and TEEC_OpenSession returns 0xffff0007
+#    (TEE_ERROR_BAD_STATE, origin 4 = the TA itself) instead of the old ret=11. In the same seconds qseecomd's GPFS listener logs
+#    "Using GPFS persist mount path from OEM config file = /mnt/vendor/persist" and then "Partition not mounted, retry : N"
+#    (2800+ times). Nothing mounts persist in recovery (TWRP only creates the folder; /mnt/vendor/persist was an empty tmpfs dir),
+#    and stock fstab.qcom mounts /dev/block/bootdevice/by-name/persist ext4 noatime,nosuid,nodev,barrier=1 at /mnt/vendor/persist.
+#    Mounted read-write like stock (the TA's storage lives there). TWRP also mounts/unmounts persist itself (it reads
+#    time/ats_2), so steppe_persist_keeper re-mounts it if it ever disappears.
+service steppe_persist_keeper /system/bin/sh -c "mkdir -p /mnt/vendor/persist; while true; do grep -q ' /mnt/vendor/persist ' /proc/mounts || mount -t ext4 -o noatime,nosuid,nodev /dev/block/bootdevice/by-name/persist /mnt/vendor/persist; sleep 1; done"
+    class core
+    user root
+    seclabel u:r:recovery:s0
+
+on fs
+    wait /dev/block/bootdevice 5
+    start steppe_persist_keeper
