@@ -157,3 +157,13 @@ service steppe_persist_keeper /system/bin/sh -c "mkdir -p /mnt/vendor/persist; w
 on fs
     wait /dev/block/bootdevice 5
     start steppe_persist_keeper
+
+# 8) Supervisor (see steppe-tee-supervisor.sh): TWRP kills the HAL stack at start, twice; init's 5 s respawn leaves qseecomd
+#    dead at decrypt time (boot21, KeyMint -8). This restarts missing services within ~0.3 s, qseecomd first.
+service steppe_tee_supervisor /system/bin/sh /system/bin/steppe-tee-supervisor.sh
+    class core
+    user root
+    seclabel u:r:recovery:s0
+
+on boot
+    start steppe_tee_supervisor
