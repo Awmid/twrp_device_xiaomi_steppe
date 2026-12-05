@@ -18,9 +18,9 @@ Android 17 firmware (currently OS4.0.6 , might be updated regularly with updates
 - Current issue: USB drops after decrypting, working on the fix 
 
 ## Testing
-first flash the stock firmware that the tree was built against (currently 4.0.6) for full compatibility
+First flash the stock firmware that the tree was built against (currently 4.0.6) for full compatibility
 
-then you can check your current active slot (A or B) then flash only to the active slot just to make sure it works for your device then you can flash to both slots if you want
+Then you can check your current active slot (A or B) then flash only to the active slot just to make sure it works for your device then you can flash to both slots if you want
 
-## contributions 
+## Contributions 
 Nocticii-W for testing and some tree bases from his repo
