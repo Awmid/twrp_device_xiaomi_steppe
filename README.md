@@ -5,10 +5,12 @@ Android 17 firmware (currently OS4.0.6 , might be updated regularly with updates
 
 ## Supported devices:
 1-Redmi 17 5G
+
 2-POCO M8x 5G
+
 3-Redmi M100
 
-NB-I tested the tree on my Redmi 17 5G only for now but it should work cleanly for all these
+# NB- I tested the tree on my Redmi 17 5G only for now but it should work cleanly for all these
 
 ## Status
 
