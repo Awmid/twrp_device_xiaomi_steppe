@@ -1,0 +1,65 @@
+# USB gadget additions for steppe recovery (configfs only, no legacy android_usb).
+#
+# Why this file exists (boot20 logs, 2026-12-05): adb works from boot through the configfs actions in the recovery
+# init.rc (/system/etc/init/hw/init.rc: adb, sideload, none), but after a successful unlock TWRP switches
+# sys.usb.config none -> mtp,adb. init.rc has no configfs action for mtp / mtp,adb and the old TWRP default
+# init.recovery.usb.rc only wrote the legacy /sys/class/android_usb nodes (which do not exist on this kernel), so
+# the gadget was unbound (UDC none) and never bound again: the host saw "USB disconnect" and adb was gone.
+#
+# This file adds only what init.rc lacks: the ffs.mtp function + functionfs mount for TWRP's MTP server, and the
+# mtp / mtp,adb gadget configurations. It does not redefine the adb / none actions that already work. Pattern taken from
+# twrp-refs/spring_twrp and annibale (same configfs/ffs layout).
+
+on fs
+    # init.rc (fs action) has already mounted configfs and created gadget g1 with ffs.adb; add MTP next to it.
+    mkdir /config/usb_gadget/g1/functions/ffs.mtp
+    mkdir /dev/usb-ffs 0775 shell system
+    mkdir /dev/usb-ffs/mtp 0770 shell system
+    mount functionfs mtp /dev/usb-ffs/mtp uid=1024,gid=1024,rmode=0770,fmode=0660,no_disconnect=1
+    setprop sys.usb.mtp.device_type 3
+    setprop sys.usb.mtp.batchcancel 1
+
+# After init.rc's own "none" action has unbound the UDC, drop every function link so the next mode (adb = f1,
+# mtp = f1, mtp,adb = f1+f2) can symlink into free slots. rm of a missing link just fails harmlessly.
+on property:sys.usb.config=none && property:sys.usb.configfs=1
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    rm /config/usb_gadget/g1/configs/b.1/f3
+
+on property:sys.usb.config=mtp && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp"
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/idVendor 0x18D1
+    write /config/usb_gadget/g1/idProduct 0x4EE1
+    symlink /config/usb_gadget/g1/functions/ffs.mtp /config/usb_gadget/g1/configs/b.1/f1
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
+
+# adbd is what opens the ffs.adb endpoints and then sets sys.usb.ffs.ready=1, so start it for mtp,adb too.
+on property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+    start adbd
+
+on property:sys.usb.ffs.ready=1 && property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
+    rm /config/usb_gadget/g1/configs/b.1/f1
+    rm /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/idVendor 0x18D1
+    write /config/usb_gadget/g1/idProduct 0x4EE2
+    symlink /config/usb_gadget/g1/functions/ffs.mtp /config/usb_gadget/g1/configs/b.1/f1
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
+
+# sideload: same as adb. If init.rc already handles it, these duplicate actions only fail harmlessly
+# (start of a running service, symlink / UDC write that already happened).
+on property:sys.usb.config=sideload && property:sys.usb.configfs=1
+    start adbd
+
+on property:sys.usb.ffs.ready=1 && property:sys.usb.config=sideload && property:sys.usb.configfs=1
+    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "adb"
+    write /config/usb_gadget/g1/idVendor 0x18D1
+    write /config/usb_gadget/g1/idProduct 0x4E11
+    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f1
+    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
+    setprop sys.usb.state ${sys.usb.config}
