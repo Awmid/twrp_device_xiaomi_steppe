@@ -21,3 +21,6 @@ Android 17 firmware (currently OS4.0.6 , might be updated regularly with updates
 first flash the stock firmware that the tree was built against (currently 4.0.6) for full compatibility
 
 then you can check your current active slot (A or B) then flash only to the active slot just to make sure it works for your device then you can flash to both slots if you want
+
+## contributions 
+Nocticii-W for testing and some tree bases from his repo
