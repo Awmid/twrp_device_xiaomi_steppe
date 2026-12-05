@@ -1,10 +1,5 @@
 name: Build TWRP recovery (steppe)
 
-# Builds out/target/product/steppe/recovery.img on the TWRP minimal manifest (twrp-16.0)
-# from THIS branch (A17-TWRP-recovery) + the steppe kernel prebuilts repo.
-# Disk cleanup + zram swap are copied from storage-check.yml (lineage-24.0).
-# Result: artifact "steppe-twrp-recovery" (recovery.img + build logs).
-# Test the image with `fastboot boot recovery.img`, do not flash recovery_a first.
 
 on:
   push:
