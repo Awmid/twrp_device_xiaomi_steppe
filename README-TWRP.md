@@ -800,3 +800,10 @@ Possible follow-up if TWRP's kill still hits at a bad moment: stop TWRP killing 
 With `libtaautoload.so` (section 30) minkdaemon loads `image/8AAAF201-2460-0010-AABB-CCDD00000006.mbn`, the MiWeaver TA runs, and `ret=11` became `TEEC_OpenSession failed: 0xffff0007` (TEE_ERROR_BAD_STATE from the TA). qseecomd's GPFS listener meanwhile printed `Using GPFS persist mount path ... = /mnt/vendor/persist` followed by `Partition not mounted, retry : N` thousands of times: the TA's secure storage is on persist and nothing mounted it in recovery (TWRP only creates the folder).
 Manual test: `mount -t ext4 -o ro,nosuid,nodev,noatime /dev/block/sdf6 /mnt/vendor/persist` in the running recovery, then PIN decrypt worked (reported by Ahmad).
 Ramdisk change: `steppe_persist_keeper` in zz_steppe.rc section 7 (mounts persist rw like stock, re-mounts if TWRP unmounts it), started in `on fs`. The tested image did not yet contain the section 31 keymint-ordering change.
+
+## 33. Unlock confirmed; USB drop after unlock (2026-12-05, logs `Downloads/logs/boot20`)
+
+With persist mounted (by hand, read-only) the unlock works: `TEE session opened successfully (attempt 1)`, `Weaver Config: slots=128`, `Miweaver Read Exit with 00000000`, `recovery: Successfully retrieved key`. So `ro` is enough for the success path; `5d4735d` still mounts rw like stock because the TA may write its failure counter on a wrong PIN (untested either way).
+
+USB: about 70 s into the boot TWRP sets `sys.usb.config=none` then `mtp,adb` (after decrypt it enables MTP). The tree has no `init.recovery.usb.rc`, so TWRP's default (legacy `/sys/class/android_usb`, fails on this kernel) runs and nothing re-binds the configfs gadget; adbd is killed and the host sees `USB disconnect`. Not fixed yet. Candidate: configfs `mtp` and `mtp,adb` actions from `twrp-refs/spring_twrp/recovery/root/init.recovery.usb.rc` (or annibale's, which also sets `UDC none` before reconfiguring), with `sys.usb.controller` from `androidboot.usbcontroller=4e00000.dwc3`.
+Workaround: replug or toggle Advanced > ADB Sideload after unlocking.
