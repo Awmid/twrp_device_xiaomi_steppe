@@ -8,9 +8,13 @@
 # invalid RPMB device!!") and the KeyMint TA failed begin() on the metadata keyblob with -8. The same ramdisk had
 # decrypted fine one boot earlier, i.e. it is a timing race. `fs` runs after the symlink exists (the same
 # trigger mounts /vendor/firmware_mnt through /dev/block/bootdevice/by-name); `wait` makes it explicit.
-on fs
-    wait /dev/block/bootdevice 5
-    start vendor.qseecomd
+# 2026-12-06: no longer started here. steppe-tee-supervisor.sh starts the whole HAL stack only AFTER TWRP has finished
+# its partition set-up ("Unmounting main partitions..." in /tmp/recovery.log): TWRP kills every process that holds
+# files under /vendor while it unmounts it (boot21 and cycle1: qseecomd/keymint/... SIGKILLed twice, metadata decrypt
+# ran right after the kill -> KeyMint -8). With nothing running there is nothing to kill (cycle2: 0 kills, decrypt ok).
+#on fs
+#    wait /dev/block/bootdevice 5
+#    start vendor.qseecomd
 
 service vendor.qseecomd /vendor/bin/qseecomd
     socket notify-topology stream 660 system drmrpc
