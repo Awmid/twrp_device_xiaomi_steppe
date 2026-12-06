@@ -87,6 +87,26 @@ jobs:
           token: ${{ secrets.KERNEL_TOKEN || github.token }}
           path: device_xiaomi_steppe_kernel
 
+      # The tree ships recovery/root/init.recovery.usb.rc, but this TWRP manifest already installs its own
+      # init.recovery.usb.rc, so the build dies with "overriding commands for target .../recovery/root/init.recovery.usb.rc".
+      # Fold our USB actions into /system/etc/init/zz_steppe.rc (always imported, no name clash) and drop the colliding file.
+      # `on fs` becomes `on boot` so the ffs.mtp function is created after init.rc has set up configfs and gadget g1.
+      - name: Fold init.recovery.usb.rc into zz_steppe.rc (avoid duplicate target)
+        run: |
+          D=device_xiaomi_steppe/recovery/root
+          if [ -f "$D/init.recovery.usb.rc" ]; then
+            {
+              echo
+              echo "# ---- folded in from init.recovery.usb.rc by CI (that file collides with TWRP's own) ----"
+              sed 's/^on fs$/on boot/' "$D/init.recovery.usb.rc"
+            } >> "$D/system/etc/init/zz_steppe.rc"
+            rm -f "$D/init.recovery.usb.rc"
+            sed -i 's# init\.recovery\.usb\.rc##' device_xiaomi_steppe/tools/check-ramdisk.sh || true
+            echo "folded; tail of zz_steppe.rc:"; tail -n 25 "$D/system/etc/init/zz_steppe.rc"
+          else
+            echo "no recovery/root/init.recovery.usb.rc in the tree, nothing to fold"
+          fi
+
       - name: Install build dependencies and repo
         run: |
           sudo apt-get update
