@@ -164,6 +164,23 @@ jobs:
           cp -v twrp-src/out/verbose.log.gz artifacts/ 2>/dev/null || true
           [ -f artifacts/recovery.img ] && sha256sum artifacts/recovery.img | tee artifacts/recovery.img.sha256 || true
 
+      # Flashable zip (adb sideload / "Install" in TWRP): META-INF from tools/flashable-zip + the freshly built recovery.img.
+      # update-binary dd's recovery.img to the ACTIVE slot's recovery partition and verifies it by reading it back.
+      - name: Build flashable zip
+        if: always()
+        run: |
+          if [ -f artifacts/recovery.img ]; then
+            rm -rf zipwork && mkdir -p zipwork flashable
+            cp -r device_xiaomi_steppe/tools/flashable-zip/META-INF zipwork/
+            cp artifacts/recovery.img zipwork/recovery.img
+            (cd zipwork && zip -r -X ../flashable/TWRP-steppe-flashable.zip META-INF recovery.img)
+            cp flashable/TWRP-steppe-flashable.zip artifacts/
+            sha256sum flashable/TWRP-steppe-flashable.zip | tee flashable/TWRP-steppe-flashable.zip.sha256
+            unzip -l flashable/TWRP-steppe-flashable.zip
+          else
+            echo "no recovery.img (build failed), no flashable zip"
+          fi
+
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -171,3 +188,12 @@ jobs:
           name: steppe-twrp-recovery
           path: artifacts/
           if-no-files-found: warn
+
+      # The zip also gets its own artifact so it can be downloaded without the logs and the loose recovery.img.
+      - name: Upload flashable zip
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: steppe-twrp-flashable-zip
+          path: flashable/
+          if-no-files-found: ignore

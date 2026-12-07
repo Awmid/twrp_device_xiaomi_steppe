@@ -1,0 +1,64 @@
+#!/sbin/sh
+
+OUTFD=/proc/self/fd/$2
+ZIPFILE="$3"
+
+ui_print() {
+  echo -e "ui_print $1\nui_print" >> $OUTFD
+}
+
+ui_print "************************************"
+ui_print "   Flashing A/B TWRP Recovery       "
+ui_print "************************************"
+
+# Detect current active slot (_a or _b)
+SLOT=$(getprop ro.boot.slot_suffix)
+if [ -z "$SLOT" ]; then
+  SLOT=$(grep -o 'androidboot.slot_suffix=_[ab]' /proc/cmdline | cut -d= -f2)
+fi
+
+if [ -z "$SLOT" ]; then
+  ui_print "! Error: Could not detect active A/B slot."
+  exit 1
+fi
+
+ui_print "- Active slot detected: $SLOT"
+
+# Locate the target recovery block device
+BLOCK="/dev/block/by-name/recovery${SLOT}"
+if [ ! -e "$BLOCK" ]; then
+  BLOCK="/dev/block/bootdevice/by-name/recovery${SLOT}"
+fi
+
+if [ ! -e "$BLOCK" ]; then
+  ui_print "! Error: Partition recovery${SLOT} not found."
+  exit 1
+fi
+
+# Extract and flash recovery.img
+ui_print "- Extracting recovery.img..."
+unzip -o "$ZIPFILE" recovery.img -d /tmp/
+
+if [ ! -f /tmp/recovery.img ]; then
+  ui_print "! Error: Failed to extract recovery.img."
+  exit 1
+fi
+
+ui_print "- Flashing to $BLOCK..."
+dd if=/tmp/recovery.img of="$BLOCK" bs=4096
+sync
+
+# Read back and compare, so a short write is reported instead of silently leaving a broken recovery.
+SIZE=$(wc -c < /tmp/recovery.img)
+if ! dd if="$BLOCK" bs=4096 count=$((SIZE / 4096)) 2>/dev/null | cmp -s - /tmp/recovery.img; then
+  ui_print "! Error: read-back of $BLOCK does not match recovery.img."
+  rm -f /tmp/recovery.img
+  exit 1
+fi
+ui_print "- Read-back verified."
+
+# Clean up
+rm -f /tmp/recovery.img
+ui_print "- Done! Reboot to recovery to test."
+exit 0
+

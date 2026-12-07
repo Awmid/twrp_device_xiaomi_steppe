@@ -166,6 +166,17 @@ service steppe_tee_supervisor /system/bin/sh /system/bin/steppe-tee-supervisor.s
 on boot
     start steppe_tee_supervisor
 
+# 10) Vibration (see steppe-vibrator-init.sh): selects the "transient" led trigger so /sys/class/leds/vibrator/{duration,activate}
+#     exist for TWRP's built-in haptics path. No HAL involved.
+service steppe_vibrator_init /system/bin/sh /system/bin/steppe-vibrator-init.sh
+    disabled
+    oneshot
+    user root
+    seclabel u:r:recovery:s0
+
+on boot
+    start steppe_vibrator_init
+
 # 9) USB gadget actions (configfs mtp / mtp,adb / sideload). Folded in here from the former recovery/root/init.recovery.usb.rc,
 #    whose name collides with the init.recovery.usb.rc this TWRP manifest installs itself (build error "overriding commands
 #    for target .../recovery/root/init.recovery.usb.rc", 2026-12-05). `on fs` became `on boot` so the ffs.mtp function is

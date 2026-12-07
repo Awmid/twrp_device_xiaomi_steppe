@@ -237,8 +237,11 @@ TW_USE_FSCRYPT_POLICY := 2
 # Display / input
 TW_THEME := portrait_hdpi
 
-# Vibration
-TW_USE_QCOM_HAPTICS := true
+# Vibration: no TWRP haptics flag is needed. TW_USE_QCOM_HAPTICS is not a TWRP flag (vendor/twrp ignores it), and the
+# stock vibrator HAL (vendor.qti.hardware.vibrator.service + PAL) is not in this ramdisk. TWRP's default path writes
+# /sys/class/leds/vibrator/{duration,activate}, which only exist once trigger=transient is set (stock vibrator rc does
+# that at late-init); steppe-vibrator-init.sh (zz_steppe.rc section 10) does the same. qcom-hv-haptics.ko is in
+# modules.load.recovery.
 
 # Same node init.recovery.qcom.rc already writes (stock: 200), and it has a
 # max_brightness attribute (chowned in the stock init.qcom.rc).
@@ -280,7 +283,9 @@ TWRP_INCLUDE_LOGCAT := true
 
 # Misc
 TARGET_RECOVERY_QCOM_RTC_FIX := true
-TW_QCOM_ATS_OFFSET := true
+# TW_QCOM_ATS_OFFSET must be an INTEGER (vendor/twrp BoardConfigSoong.mk:265, soong_config_set_int); `true` broke the
+# 2026-12-07 build ("soong_config_set_int called with non-integer value true"). The RTC is already right (TWRP shows
+# UTC+0 correctly), only the zone was wrong, so no offset is set.
 TW_EXTRA_LANGUAGES := true
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_DEVICE_VERSION := steppe-A17-0.1
