@@ -15,7 +15,8 @@ Android 17 firmware (currently OS4.0.6 , might be updated regularly with updates
 ## Status
 
 - Boots, touch works, `/data` successfully decrypts
-- Current issue: USB drops after decrypting, working on the fix 
+- Current issue: wrong timezone, occasional rebooting, checking for other issues 
+Fixes are coming now
 
 ## Testing
 First flash the stock firmware that the tree was built against (currently 4.0.6) for full compatibility
