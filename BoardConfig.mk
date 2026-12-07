@@ -236,6 +236,10 @@ TW_USE_FSCRYPT_POLICY := 2
 
 # Display / input
 TW_THEME := portrait_hdpi
+
+# Vibration
+TW_USE_QCOM_HAPTICS := true
+
 # Same node init.recovery.qcom.rc already writes (stock: 200), and it has a
 # max_brightness attribute (chowned in the stock init.qcom.rc).
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/panel0-backlight/brightness"
@@ -276,6 +280,7 @@ TWRP_INCLUDE_LOGCAT := true
 
 # Misc
 TARGET_RECOVERY_QCOM_RTC_FIX := true
+TW_QCOM_ATS_OFFSET := true
 TW_EXTRA_LANGUAGES := true
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_DEVICE_VERSION := steppe-A17-0.1
