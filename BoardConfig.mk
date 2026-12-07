@@ -229,9 +229,10 @@ TW_INCLUDE_FBE_METADATA_DECRYPT := true
 TW_USE_FSCRYPT_POLICY := 2
 # (TW_FORCE_KEYMASTER_VER was tried and removed: in twrp-16.0 the keymaster_ver property is only logged,
 # nothing consumes it; decryption goes vold -> keystore2 -> KeyMint AIDL HAL, which ships in recovery/root/vendor.)
-# The stock ROM carries a Thales secure element (android.hardware.secure_element-service-tms)
-# and two weaver HALs (weaver-service.thales / weaver-service-spu-qti).
-TW_INCLUDE_OMAPI := true
+# TW_INCLUDE_OMAPI is deliberately NOT set (2026-12-07): it starts se_omapi, which asks servicemanager for
+# android.hardware.secure_element.ISecureElement/eSE1 about once a second ("Could not find 'aidl/...eSE1' for
+# ctl.interface_start", ~140 init errors per boot) because no secure-element HAL exists in recovery. Unlock goes
+# through MiWeaver (TEE, /odm/bin/hw/android.hardware.weaver) and KeyMint, neither of which uses OMAPI.
 
 # Display / input
 TW_THEME := portrait_hdpi
