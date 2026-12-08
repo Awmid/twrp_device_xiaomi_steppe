@@ -33,6 +33,19 @@ if [ -f "$CTS_RELEASES" ] && ! grep -qx 17 "$CTS_RELEASES"; then
   echo "cts: added 17 to $CTS_RELEASES"
 fi
 
+# TWRP ships a hard-coded default time zone of US Central (CST6CDT) in data.cpp, with no BoardConfig flag to change it, so
+# every user outside the US sees a wrong clock until they open Settings > Time Zone. For a tree other people build, default
+# to plain UTC (GMT0, no DST); the setting is still saved per user once they pick their own zone.
+DATA_CPP=bootable/recovery/data.cpp
+if [ -f "$DATA_CPP" ] && grep -q 'CST6CDT,M3.2.0,M11.1.0' "$DATA_CPP"; then
+  sed -i \
+    -e 's|persist_\[TW_TIME_ZONE_VAR\] = "CST6CDT,M3.2.0,M11.1.0";|persist_[TW_TIME_ZONE_VAR] = "GMT0";|' \
+    -e 's|persist_\[TW_TIME_ZONE_GUISEL\] = "CST6;CDT,M3.2.0,M11.1.0";|persist_[TW_TIME_ZONE_GUISEL] = "GMT0;BST,M3.5.0,M10.5.0";|' \
+    "$DATA_CPP"
+  grep -n 'TW_TIME_ZONE_VAR\] =\|TW_TIME_ZONE_GUISEL\] =' "$DATA_CPP"
+  grep -q 'TW_TIME_ZONE_VAR\] = "GMT0"' "$DATA_CPP" || { echo "time zone default patch did not apply"; exit 1; }
+fi
+
 export ALLOW_MISSING_DEPENDENCIES=true
 # ccache. The AOSP build runs every compile in an nsjail sandbox where the whole source tree AND $HOME are
 # READ-ONLY and only out/ is writable ("ccache: error: Failed to create directory /home/runner/.ccache/tmp:
