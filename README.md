@@ -22,14 +22,16 @@ First flash the stock firmware that the tree was built against (currently 4.0.6)
 
 Then you can check your current active slot (A or B) with:
 
-adb reboot bootloader 
-
+```bash
+adb reboot bootloader
 fastboot getvar current-slot
-
+```
 And flash only to the active slot just to make sure it works for your device then you can flash to both slots if you want:
 
+```bash
 fastboot flash recovery_a twrp.img
-(replace with recovery_a with recovery_b if your active slot is B)
+```
+*(replace `recovery_a` with `recovery_b` if your active slot is B)*
 
 ## Contributions 
 Nocticii-W for testing and some tree bases from his repo
