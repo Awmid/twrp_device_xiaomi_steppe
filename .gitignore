@@ -7,3 +7,7 @@ extract_utils/
 *.swo
 *~
 
+
+# local planning notes (kept in the workspace, never in git)
+README-plan*
+README-TWRP*
