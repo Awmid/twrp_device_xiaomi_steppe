@@ -316,8 +316,12 @@ BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 # Runtime patch level (2026-12-09). Before decrypting, TWRP reads these props from the active slot's
 # /system build.prop (then /vendor/build.prop) and overrides its own with libresetprop. This runs before
 # "Unmounting main partitions", the line steppe-tee-supervisor.sh waits for, so KeyMint starts afterwards.
-# Needs TW_INCLUDE_LIBRESETPROP. The quotes are part of the value.
-TW_OVERRIDE_SYSTEM_PROPS := "ro.build.version.release;ro.build.version.security_patch;ro.vendor.build.security_patch"
+# Needs TW_INCLUDE_LIBRESETPROP.
+# WORKAROUND, do not remove: twrp.cpp reads this flag with EXPAND() (stringify) on a string literal, so the
+# FIRST name gets a leading " and the LAST a trailing " and both are never found (seen in the 2026-12-09
+# recovery.log: release and vendor patch "not found" although both exist in the dump). The two twrp.pad.*
+# entries absorb the quotes; they only cost two "not found" log lines. Real props stay in the middle.
+TW_OVERRIDE_SYSTEM_PROPS := "twrp.pad.first;ro.build.version.release;ro.build.version.security_patch;ro.vendor.build.security_patch;twrp.pad.last"
 TW_OVERRIDE_PROPS_ADDITIONAL_PARTITIONS := "/vendor"
 endif
 
