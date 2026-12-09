@@ -61,4 +61,3 @@ echo "lunched: $LUNCHED"
 mka -j"${JOBS:-$(nproc)}" recoveryimage
 command -v ccache >/dev/null && ccache -s | head -12 || true
 ls -l out/target/product/steppe/recovery.img
-echo "Test with:  fastboot boot out/target/product/steppe/recovery.img   (do NOT flash recovery_a first)"
