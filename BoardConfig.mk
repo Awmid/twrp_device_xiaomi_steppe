@@ -296,10 +296,10 @@ TW_DEVICE_VERSION := steppe-A17-0.1
 # makes the TA answer KEY_REQUIRES_UPGRADE (-62), the following upgrade is refused
 # (-38) and the DEK never unwraps -- i.e. decryption fails even with a working HAL.
 # Values come from the A17 dump (OS4.0.6.0): system ro.build.version.security_patch=2026-11-01,
-# ro.vendor.build.security_patch=2026-08-05 (= VENDOR_SECURITY_PATCH), release 17. TWRP does not
-# copy these from /system, the recovery's own props are what the KeyMint HAL reports.
-# CONFIRM on the phone: Settings > About > Android security update must read 2026-11-01.
-# Bump together when the ROM moves. Guarded on the product name so lineage_steppe keeps its values.
+# ro.vendor.build.security_patch=2026-08-05 (= VENDOR_SECURITY_PATCH), release 17.
+# Since 2026-12-09 these are only the FALLBACK: TW_OVERRIDE_SYSTEM_PROPS below replaces them at boot
+# with the installed system's values (GSI / OTA newer than this build). Never set a fake future date.
+# Guarded on the product name so lineage_steppe keeps its values.
 # PLATFORM_VERSION_LAST_STABLE is what build/make/core/sysprop.mk bakes into
 # ro.build.version.release (PLATFORM_VERSION only becomes ro.build.version.release_or_codename),
 # and KeyMint's GetOsVersion() reads ro.build.version.release: with the tree default 16 the HAL
@@ -312,6 +312,13 @@ PLATFORM_VERSION := 17
 PLATFORM_VERSION_LAST_STABLE := 17
 PLATFORM_SECURITY_PATCH := 2026-11-01
 BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
+
+# Runtime patch level (2026-12-09). Before decrypting, TWRP reads these props from the active slot's
+# /system build.prop (then /vendor/build.prop) and overrides its own with libresetprop. This runs before
+# "Unmounting main partitions", the line steppe-tee-supervisor.sh waits for, so KeyMint starts afterwards.
+# Needs TW_INCLUDE_LIBRESETPROP. The quotes are part of the value.
+TW_OVERRIDE_SYSTEM_PROPS := "ro.build.version.release;ro.build.version.security_patch;ro.vendor.build.security_patch"
+TW_OVERRIDE_PROPS_ADDITIONAL_PARTITIONS := "/vendor"
 endif
 
 # Sepolicy (Lineage product only: device/qcom/sepolicy_vndr does not exist in the TWRP minimal manifest)
