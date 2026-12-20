@@ -23,6 +23,23 @@ mkdir -p device/xiaomi
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe/"        device/xiaomi/steppe/
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
 
+# Safety check: recovery must never write a KeyMint-upgraded keyblob back to /data or /metadata, and
+# keystore2 must keep running on the /tmp copy of persistent.sqlite. twrp-16.0's system/vold already does both
+# (commit code commented out, "left unchanged" log line, DB copied to /tmp). Fail the build if a manifest
+# bump ever brings the persisting code back; SKIP_VOLD_CHECK=1 overrides.
+if [ "${SKIP_VOLD_CHECK:-0}" != 1 ]; then
+  VOLD_KS=system/vold/KeyStorage.cpp; VOLD_DEC=system/vold/Decrypt.cpp
+  [ -f "$VOLD_KS" ] && [ -f "$VOLD_DEC" ] || { echo "vold check: $VOLD_KS or $VOLD_DEC missing"; exit 1; }
+  grep -q "the on-disk blob is left unchanged" "$VOLD_KS" \
+    || { echo "vold check FAILED: $VOLD_KS no longer says upgraded blobs are left unchanged on disk"; exit 1; }
+  if grep -vE '^[[:space:]]*//' "$VOLD_KS" | grep -qE 'CommitUpgradedKey|ScheduleKeyCommit\(|IsKeyCommitPending\('; then
+    echo "vold check FAILED: $VOLD_KS has active code that commits upgraded KeyMint blobs"; exit 1
+  fi
+  grep -q "/tmp/misc/keystore/persistent.sqlite" "$VOLD_DEC" \
+    || { echo "vold check FAILED: $VOLD_DEC no longer runs keystore2 on a /tmp copy of persistent.sqlite"; exit 1; }
+  echo "vold check: upgraded KeyMint blobs are not persisted"
+fi
+
 # We build an Android 17 recovery on the twrp-16.0 manifest: PLATFORM_VERSION_LAST_STABLE := 17 must equal
 # ro.build.version.release or KeyMint refuses the ROM's keyblobs (-62), but build/make/core/cts.mk only
 # accepts an LTS that appears in cts/tests/tests/os/assets/platform_releases.txt, which stops at 16.
