@@ -136,7 +136,7 @@ jobs:
           GH: ${{ github.workspace }}
           JOBS: '4'
         run: |
-          # script syncs twrp minimal manifest, rsyncs the two checkouts above, lunch twrp_steppe-eng, mka recoveryimage
+          # script syncs twrp minimal manifest, rsyncs the two checkouts above, lunch twrp_steppe-bp2a-eng, mka recoveryimage
           set -o pipefail
           ./device_xiaomi_steppe/tools/twrp-build.sh "$GITHUB_WORKSPACE/twrp-src" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
