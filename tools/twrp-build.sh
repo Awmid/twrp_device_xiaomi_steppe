@@ -52,7 +52,7 @@ fi
 # Teach the (build-only) asset about 17 before lunch evaluates cts.mk.
 CTS_RELEASES=cts/tests/tests/os/assets/platform_releases.txt
 # (cts.mk only does $(findstring 17, <file>); the file ships WITHOUT a trailing newline, so a bare `echo 17 >>`
-# would glue it onto the last entry as "99.87.3617". Add the newline first and match whole words.)
+# would glue it onto the last entry as "99.87.3617". Add the newline first and match whole lines.)
 if [ -f "$CTS_RELEASES" ] && ! grep -qx 17 "$CTS_RELEASES"; then
   [ -z "$(tail -c1 "$CTS_RELEASES")" ] || echo >> "$CTS_RELEASES"
   echo 17 >> "$CTS_RELEASES"
