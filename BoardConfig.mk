@@ -322,22 +322,16 @@ BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 # /system build.prop (then /vendor/build.prop) and overrides its own with libresetprop. This runs before
 # "Unmounting main partitions", the line steppe-tee-supervisor.sh waits for, so KeyMint starts afterwards.
 # Needs TW_INCLUDE_LIBRESETPROP.
-# WORKAROUND, do not remove: twrp.cpp reads this flag with EXPAND() (stringify) on a string literal, so the
-# FIRST name gets a leading " and the LAST a trailing " and both are never found (seen in the 2026-12-09
-# recovery.log: release and vendor patch "not found" although both exist in the dump). The two twrp.pad.*
-# entries absorb the quotes; they only cost a few harmless "not found" log lines (twrp.pad.* in /system and
-# /vendor). Real props stay in the middle. The recovery.log of 2026-12-20 confirms all real props are found.
-# Dropping the quotes on this line would not help: soong/variables.go makeCStringLiteral() turns the value into
-# a C literal either way, and twrp.cpp then runs EXPAND() (stringify) on that literal, which keeps its quotes.
-# Only patching twrp.cpp would fix it and we do not carry that. (TW_BACKUP_EXCLUSIONS below is used as a plain
-# literal, with no EXPAND, so quoted or unquoted it yields the same clean "/data/fonts".)
+# The twrp.pad.* entries are a leftover from the TWRP (soong) branch, where the first and last names kept a
+# literal quote. OrangeFox passes this flag through Android.mk, so they are harmless here.
 # release_or_codename (2026-12-20) is read from the installed system like the others, never hardcoded; the
 # songyuan reference pins it together with release because KeyMint compares the OS release.
 TW_OVERRIDE_SYSTEM_PROPS := "twrp.pad.first;ro.build.version.release;ro.build.version.release_or_codename;ro.build.version.security_patch;ro.vendor.build.security_patch;twrp.pad.last"
-TW_OVERRIDE_PROPS_ADDITIONAL_PARTITIONS := "/vendor"
+# OrangeFox Android.mk adds the C quotes itself for this flag and TW_BACKUP_EXCLUSIONS: never quote them here.
+TW_OVERRIDE_PROPS_ADDITIONAL_PARTITIONS := /vendor
 # Android 15+ updatable fonts live in /data/fonts; a restored copy can disagree with the ROM it is restored
 # onto, and the system rebuilds it, so it is not worth backing up (same exclusion as the songyuan reference).
-TW_BACKUP_EXCLUSIONS := "/data/fonts"
+TW_BACKUP_EXCLUSIONS := /data/fonts
 endif
 
 # Sepolicy (Lineage product only: device/qcom/sepolicy_vndr does not exist in the OrangeFox manifest)
