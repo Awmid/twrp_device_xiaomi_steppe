@@ -115,8 +115,8 @@ jobs:
             x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc \
             fontconfig python3 rsync libncurses5 lz4 bc cpio ccache
           mkdir -p ~/bin
-          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o ~__SECRET_PATH_64__
-          chmod +x ~__SECRET_PATH_64__
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+          chmod +x ~/bin/repo
           echo "$HOME/bin" >> "$GITHUB_PATH"
           git config --global user.name  "orangefox-ci"
           git config --global user.email "orangefox-ci@local"

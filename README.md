@@ -72,7 +72,7 @@ fastboot flash recovery_a recovery.img
 *(replace `recovery_a` with `recovery_b` if your active slot is B)*. Flash only the active slot first to make sure it works for your device, you can flash both slots afterwards.
 
 ## Reporting problems
-Send `__SECRET_PATH_2__` (OrangeFox: Menu > Copy Log, or `adb pull __SECRET_PATH_2__`) plus your OS version and security patch.
+Send `/tmp/recovery.log` (OrangeFox: Menu > Copy Log, or `adb pull /tmp/recovery.log`) plus your OS version and security patch.
 For unlock problems also send `adb logcat -d` taken right after the failed unlock. The four `Overriding ro....` lines near the top
 of the log tell me which patch levels the recovery used.
 
