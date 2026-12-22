@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Build-time guard for the TWRP keystore/KeyMint handling (called by tools/twrp-build.sh).
+"""Build-time guard for the OrangeFox keystore/KeyMint handling (called by tools/fox-build.sh).
 
 usage: check-vold-guard.py <system/vold dir> <keystore2.rc files...>
 
 Invariants checked on ACTIVE code only (// and /* */ comments are stripped first, string literals are kept,
 so a comment or a dead branch can neither satisfy a positive check nor trigger a negative one):
 
- 1. KeyStorage.cpp keeps logging that an upgraded blob is used "for this operation only" and that the
-    on-disk blob is left unchanged.
- 2. KeyStorage.cpp has no active commit path for upgraded blobs (CommitUpgradedKey, ScheduleKeyCommit,
+ 1. KeyStorage.cpp has no active commit path for upgraded blobs (CommitUpgradedKey, ScheduleKeyCommit,
     IsKeyCommitPending, a DeferredCommitKeystoreKeys() definition) and no active write/rename/open that
-    mentions an "upgraded" file name.
- 3. Decrypt.cpp seeds /tmp/misc/keystore/persistent.sqlite FROM /data/misc/keystore/persistent.sqlite
-    (src = /data, dst = /tmp, backupDatabase(src, dst)).
+    mentions keymaster_key_blob_upgraded.
+ 2. KeyStorage.cpp either leaves upgraded blobs in memory (TWRP "the on-disk blob is left unchanged")
+    or redirects upgraded_blob_file into /tmp/ (OrangeFox fox_16.0).
+ 3. Decrypt.cpp copies /data/misc/keystore/persistent.sqlite to /tmp/misc/keystore/persistent.sqlite
+    (OrangeFox copySqliteDb() or TWRP backupDatabase(src, dst)).
  4. Every active `service keystore2` line in the given rc files uses /tmp/misc/keystore as its data dir
     (that is what makes keystore2 run on the copy instead of the real database).
 
@@ -114,22 +114,40 @@ def main(argv):
     ks, dec = strip_comments(read(ks_path)), strip_comments(read(dec_path))
 
     ks_stmts = statements(ks)
-    if not any(re.search(r'\bLOG\s*\(\s*\w+\s*\)\s*<<', st) and 'the on-disk blob is left unchanged' in st
-               for st in ks_stmts):
-        problems.append('%s: no active LOG(...) saying the upgraded blob is used for this operation only and '
-                        'the on-disk blob is left unchanged' % ks_path)
+    twrp_in_memory = any(re.search(r'\bLOG\s*\(\s*\w+\s*\)\s*<<', st) and 'the on-disk blob is left unchanged' in st
+                         for st in ks_stmts)
+    fox_tmp_redirect = (
+        re.search(r'std::string\s+temp_dir\s*=\s*"/tmp/"\s*\+\s*blob_dir\s*\+\s*"/"\s*;', ks)
+        and re.search(r'auto\s+upgraded_blob_file\s*=\s*temp_dir\s*\+\s*kFn_keymaster_key_blob\s*;', ks)
+    )
+    if not (twrp_in_memory or fox_tmp_redirect):
+        problems.append('%s: neither TWRP in-memory guard nor OrangeFox /tmp/keymaster_key_blob redirect found'
+                        % ks_path)
     if re.search(r'CommitUpgradedKey|ScheduleKeyCommit\s*\(|IsKeyCommitPending\s*\('
                  r'|DeferredCommitKeystoreKeys\s*\(\s*\)\s*\{', ks):
         problems.append('%s: active code that commits upgraded KeyMint blobs' % ks_path)
     if any(re.search(r'\b(writeStringToFile|WriteStringToFile|rename|renameat|fopen|open|creat)\s*\(', st)
-           and 'upgraded' in st for st in ks_stmts):
+           and ('kFn_keymaster_key_blob_upgraded' in st or 'keymaster_key_blob_upgraded' in st)
+           for st in ks_stmts):
+        problems.append('%s: active write/rename/open involving keymaster_key_blob_upgraded' % ks_path)
+    if not fox_tmp_redirect and any(
+            re.search(r'\b(writeStringToFile|WriteStringToFile|rename|renameat|fopen|open|creat)\s*\(', st)
+            and 'upgraded' in st for st in ks_stmts):
         problems.append('%s: active write/rename/open involving an "upgraded" blob file' % ks_path)
 
-    if not (re.search(r'const\s+std::string\s+src\s*=\s*"/data/misc/keystore/persistent\.sqlite"\s*;', dec)
-            and re.search(r'const\s+std::string\s+dst\s*=\s*"/tmp/misc/keystore/persistent\.sqlite"\s*;', dec)
-            and re.search(r'backupDatabase\s*\(\s*src\s*,\s*dst\s*\)', dec)):
-        problems.append('%s: syncKeystoreDb() no longer seeds /tmp/misc/keystore/persistent.sqlite from '
-                        '/data/misc/keystore/persistent.sqlite' % dec_path)
+    twrp_db_copy = (
+        re.search(r'const\s+std::string\s+src\s*=\s*"/data/misc/keystore/persistent\.sqlite"\s*;', dec)
+        and re.search(r'const\s+std::string\s+dst\s*=\s*"/tmp/misc/keystore/persistent\.sqlite"\s*;', dec)
+        and re.search(r'backupDatabase\s*\(\s*src\s*,\s*dst\s*\)', dec)
+    )
+    fox_db_copy = (
+        re.search(r'std::string\s+keystore_path\s*=\s*"/tmp/misc/keystore/"\s*;', dec)
+        and re.search(r'std::string\s+dst\s*=\s*keystore_path\s*\+\s*"persistent\.sqlite"\s*;', dec)
+        and re.search(r'std::string\s+src\s*=\s*"/data/misc/keystore/persistent\.sqlite"\s*;', dec)
+    )
+    if not (twrp_db_copy or fox_db_copy):
+        problems.append('%s: no active copy from /data/misc/keystore/persistent.sqlite to '
+                        '/tmp/misc/keystore/persistent.sqlite' % dec_path)
 
     for rc in rcs:
         lines = [l.strip() for l in read(rc).splitlines() if not l.lstrip().startswith('#')]

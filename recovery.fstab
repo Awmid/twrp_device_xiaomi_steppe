@@ -1,7 +1,7 @@
-# Android fstab file - TWRP branch (steppe / Redmi 17 5G, malabar)
+# Android fstab file - OrangeFox branch (steppe / Redmi 17 5G, malabar)
 #
-# This is TARGET_RECOVERY_FSTAB on the "A17 TWRP recovery" branch, so it becomes
-# /system/etc/recovery.fstab inside the recovery ramdisk and is what TWRP reads.
+# This is TARGET_RECOVERY_FSTAB on the "fox_16.0-new" branch, so it becomes
+# /system/etc/recovery.fstab inside the recovery ramdisk and is what OrangeFox reads.
 # The AOSP first-stage fstab (rootdir/etc/fstab.qcom) is unchanged and stays the
 # one device.mk installs into the vendor_boot ramdisk.
 #

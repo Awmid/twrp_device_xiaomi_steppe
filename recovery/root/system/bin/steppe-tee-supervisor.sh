@@ -1,21 +1,21 @@
 #!/system/bin/sh
-# Keeps the TrustZone HAL stack alive and in order during TWRP's start-up.
+# Keeps the TrustZone HAL stack alive and in order during OrangeFox start-up.
 #
-# boot21 (2026-12-05): TWRP kills every process that holds /vendor ("Killing pid ... using '/vendor' before unmount")
+# boot21 (2026-12-05): recovery kills every process that holds /vendor ("Killing pid ... using '/vendor' before unmount")
 # twice while it sets up partitions, the second time ~0.45 s after it restarted itself and ~4 s before its metadata
 # decrypt. init then respawns each killed service only after its 5 s restart timer, so qseecomd was dead when
 # KeyMint was called (-8, "wrong credentials"). This loop restarts whatever is missing within ~0.3 s, qseecomd first,
 # and KeyMint only once qseecomd is running (KeyMint is `disabled`+`oneshot` in zz_steppe.rc, init never respawns it).
-# Do not start anything while TWRP is still setting up partitions: it SIGKILLs every process that holds files under
-# /vendor and then decrypts immediately (boot21 / cycle1 failures). TWRP logs this line when that phase is over;
-# give up waiting after 10 s so a changed TWRP can never leave the stack down.
+# Do not start anything while recovery is still setting up partitions: it SIGKILLs every process that holds files under
+# /vendor and then decrypts immediately (boot21 / cycle1 failures). OrangeFox logs this line when that phase is over;
+# give up waiting after 10 s so a changed recovery can never leave the stack down.
 i=0
 while [ $i -lt 50 ]; do
     grep -q "Unmounting main partitions" /tmp/recovery.log 2>/dev/null && break
     sleep 0.2
     i=$((i+1))
 done
-echo "steppe-tee-supervisor: TWRP partition set-up done (waited $i x 0.2 s), starting HAL stack" > /dev/kmsg
+echo "steppe-tee-supervisor: recovery partition set-up done (waited $i x 0.2 s), starting HAL stack" > /dev/kmsg
 sleep 0.3
 
 kick() {

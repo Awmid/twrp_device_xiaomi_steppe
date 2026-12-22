@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest for building OrangeFox Recovery (fox_16.0) for Xiaomi steppe (Redmi 17 5G).
+  Branch: fox_16.0-new. Use tools/fox-build.sh to sync and build automatically.
+
+  See README.md and https://wiki.orangefox.tech/dev/building for the exact
+  orangefox_sync.sh and repo init/sync commands (omitted here because XML
+  comments cannot contain double hyphens).
+
+  Build:
+    export FOX_BUILD_DEVICE=steppe
+    export ALLOW_MISSING_DEPENDENCIES=true
+    source build/envsetup.sh
+    source device/xiaomi/steppe/vendorsetup.sh
+    lunch twrp_steppe-bp2a-eng
+    mka recoveryimage
+
+  Notes:
+  - fox_16.0 is OrangeFox's complete Android 16 no-WLAN manifest (includes bootable/recovery,
+    vendor/recovery, vendor/twrp, external/lptools, external/foxcli, etc.).
+  - fox_16.0_experimental (which pulls recovery/vendor fox_16.0-new) requires SSH access to the
+    private OrangeFox/Testing repo; use fox_16.0 unless you have access.
+  - OrangeFox still uses the twrp_<device> product name (twrp_steppe) and vendor/twrp/config/common.mk.
+  - Do NOT add vendor/xiaomi/steppe or hardware/*: the recovery product does not use them.
+  - If the fox_16.0-new branch is not pushed yet, use tools/fox-build.sh (it rsyncs local trees).
+-->
+<manifest>
+  <remote name="awmid" fetch="https://github.com/Awmid" />
+
+  <project path="device/xiaomi/steppe"
+           name="twrp_device_xiaomi_steppe"
+           remote="awmid"
+           revision="fox_16.0-new" />
+
+  <project path="device/xiaomi/steppe-kernel"
+           name="device_xiaomi_steppe_kernel"
+           remote="awmid"
+           revision="lineage-24.0" />
+</manifest>

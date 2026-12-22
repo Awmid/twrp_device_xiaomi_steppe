@@ -186,10 +186,11 @@ TARGET_VENDOR_PROP += $(DEVICE_PATH)/properties/vendor.prop
 
 # Recovery
 BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE := true
-# TWRP branch only: the recovery ramdisk gets the TWRP-oriented fstab (ext4+erofs
+# OrangeFox branch only: the recovery ramdisk gets the recovery-oriented fstab (ext4+erofs
 # pairs for the logical partitions, /cache on `rescue`, usbotg/sdcard). The AOSP
 # first-stage fstab stays rootdir/etc/fstab.qcom, that is what device.mk installs
 # into the vendor_boot ramdisk.
+# (OrangeFox still builds under the twrp_steppe product name.)
 ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fstab
 else
@@ -200,12 +201,16 @@ TARGET_USERIMAGES_USE_EXT4 := true
 TARGET_USERIMAGES_USE_F2FS := true
 
 # ---------------------------------------------------------------------------
-# TWRP
+# OrangeFox Recovery
 # ---------------------------------------------------------------------------
-# This branch ("A17 TWRP recovery", git branch A17-TWRP-recovery) makes the tree
-# buildable as a TWRP recovery: lunch twrp_steppe-eng, mka recoveryimage.
-# Nothing here is required by lineage_steppe except the TWRP-only block at the
-# bottom, which is guarded on the product name. Full notes: README-TWRP.md.
+# This branch (git branch fox_16.0-new) makes the tree buildable as an
+# OrangeFox recovery on the fox_16.0 manifest (export FOX_BUILD_DEVICE=steppe,
+# source vendorsetup.sh, lunch twrp_steppe-bp2a-eng, mka recoveryimage).
+# OrangeFox-specific FOX_* build vars live in vendorsetup.sh (NOT here —
+# OrangeFox ignores FOX_* vars placed in .mk files).
+# Nothing here is required by lineage_steppe except the recovery-only block at
+# the bottom, which is guarded on the product name (twrp_steppe, which OrangeFox
+# still uses).
 #
 # Recovery image layout is deliberately unchanged. The stock recovery.img of
 # OS4.0.6.0.XAVMIXM is a header-v4 boot image with an EMPTY kernel
@@ -214,7 +219,7 @@ TARGET_USERIMAGES_USE_F2FS := true
 # the recovery partition. BOARD_EXCLUDE_KERNEL_FROM_RECOVERY_IMAGE therefore
 # stays true, and BOARD_RECOVERY_MKBOOTIMG_ARGS inherits BOARD_MKBOOTIMG_ARGS
 # (--header_version 4) by default in build/make/core/Makefile.
-# The GKI modules TWRP needs come from
+# The GKI modules recovery needs come from
 # BOARD_VENDOR_RAMDISK_RECOVERY_KERNEL_MODULES_LOAD above (the vendor_boot
 # modules.load.recovery list, ~250 modules).
 TARGET_OTA_ASSERT_DEVICE := steppe,steppe_global
@@ -290,7 +295,7 @@ TW_EXTRA_LANGUAGES := true
 TW_USE_SERIALNO_PROPERTY_FOR_DEVICE_ID := true
 TW_DEVICE_VERSION := steppe-A17-0.1
 
-# TWRP-only globals. These must equal the installed ROM's values, not exceed them:
+# Recovery-only globals. These must equal the installed ROM's values, not exceed them:
 # KeyMint binds the userdata keyblobs to the OS version / patch level that wrote
 # them. Claiming something newer (this block used to say 99.87.36 / 2099-12-31)
 # makes the TA answer KEY_REQUIRES_UPGRADE (-62), the following upgrade is refused
@@ -305,8 +310,8 @@ TW_DEVICE_VERSION := steppe-A17-0.1
 # and KeyMint's GetOsVersion() reads ro.build.version.release: with the tree default 16 the HAL
 # reports blob version 160000 for a keyblob written at 170000, the TA answers -62
 # KEY_REQUIRES_UPGRADE and the DEK never unwraps. So LTS must be 17 too. cts.mk asserts LTS appears
-# in cts/tests/tests/os/assets/platform_releases.txt (twrp-16.0 only knows 14/15/16), which is why
-# tools/twrp-build.sh appends 17 to that file before lunch.
+# in cts/tests/tests/os/assets/platform_releases.txt (fox_16.0 only knows 14/15/16), which is why
+# tools/fox-build.sh appends 17 to that file before lunch.
 ifneq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 PLATFORM_VERSION := 17
 PLATFORM_VERSION_LAST_STABLE := 17
@@ -335,7 +340,7 @@ TW_OVERRIDE_PROPS_ADDITIONAL_PARTITIONS := "/vendor"
 TW_BACKUP_EXCLUSIONS := "/data/fonts"
 endif
 
-# Sepolicy (Lineage product only: device/qcom/sepolicy_vndr does not exist in the TWRP minimal manifest)
+# Sepolicy (Lineage product only: device/qcom/sepolicy_vndr does not exist in the OrangeFox manifest)
 ifeq ($(filter twrp_steppe,$(TARGET_PRODUCT)),)
 # sm8750 sepolicy_vndr is keyed by platform dir; canoe is the newest one (6.12 generation, has the demura HAL like the stock vendor)
 TARGET_SEPOLICY_DIR := canoe

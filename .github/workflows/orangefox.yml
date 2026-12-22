@@ -1,21 +1,21 @@
-name: Build TWRP recovery (steppe)
+name: Build OrangeFox recovery (steppe)
 
 
 on:
   push:
-    branches: [A17-TWRP-recovery]
+    branches: [fox_16.0-new]
     paths-ignore: ['**/*.md', 'README*']
   workflow_dispatch:
     inputs:
       manifest_branch:
-        description: TWRP minimal manifest branch
-        default: twrp-16.0
+        description: OrangeFox manifest branch
+        default: fox_16.0
       kernel_ref:
         description: device_xiaomi_steppe_kernel ref
         default: lineage-24.0
 
 concurrency:
-  group: twrp-${{ github.ref }}
+  group: orangefox-${{ github.ref }}
   cancel-in-progress: false   # do not kill a build that is almost done when a new commit is pushed
 
 jobs:
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 345
     env:
-      MANIFEST_BRANCH: ${{ inputs.manifest_branch || 'twrp-16.0' }}
+      MANIFEST_BRANCH: ${{ inputs.manifest_branch || 'fox_16.0' }}
       KERNEL_REF: ${{ inputs.kernel_ref || 'lineage-24.0' }}
     steps:
       # Same cleanup as storage-check.yml on lineage-24.0 (measured there: ~129 GB free on / afterwards).
@@ -87,7 +87,7 @@ jobs:
           token: ${{ secrets.KERNEL_TOKEN || github.token }}
           path: device_xiaomi_steppe_kernel
 
-      # The tree ships recovery/root/init.recovery.usb.rc, but this TWRP manifest already installs its own
+      # The tree ships recovery/root/init.recovery.usb.rc, but this OrangeFox manifest already installs its own
       # init.recovery.usb.rc, so the build dies with "overriding commands for target .../recovery/root/init.recovery.usb.rc".
       # Fold our USB actions into /system/etc/init/zz_steppe.rc (always imported, no name clash) and drop the colliding file.
       # `on fs` becomes `on boot` so the ffs.mtp function is created after init.rc has set up configfs and gadget g1.
@@ -97,7 +97,7 @@ jobs:
           if [ -f "$D/init.recovery.usb.rc" ]; then
             {
               echo
-              echo "# ---- folded in from init.recovery.usb.rc by CI (that file collides with TWRP's own) ----"
+              echo "# ---- folded in from init.recovery.usb.rc by CI (that file collides with OrangeFox's own) ----"
               sed 's/^on fs$/on boot/' "$D/init.recovery.usb.rc"
             } >> "$D/system/etc/init/zz_steppe.rc"
             rm -f "$D/init.recovery.usb.rc"
@@ -115,56 +115,59 @@ jobs:
             x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc \
             fontconfig python3 rsync libncurses5 lz4 bc cpio ccache
           mkdir -p ~/bin
-          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
-          chmod +x ~/bin/repo
+          curl -sSL https://storage.googleapis.com/git-repo-downloads/repo -o ~__SECRET_PATH_64__
+          chmod +x ~__SECRET_PATH_64__
           echo "$HOME/bin" >> "$GITHUB_PATH"
-          git config --global user.name  "twrp-ci"
-          git config --global user.email "twrp-ci@users.noreply.github.com"
+          git config --global user.name  "orangefox-ci"
+          git config --global user.email "orangefox-ci@local"
           git config --global color.ui false
 
       # ccache between runs (GitHub keeps ~10 GB per repo, so only ccache is cached; the repo sync is not). It lives in out/ because the build sandbox makes $HOME read-only.
       - name: Restore ccache
         uses: actions/cache/restore@v4
         with:
-          path: twrp-src/out/.ccache
-          key: ccache-twrp-${{ github.run_id }}
-          restore-keys: ccache-twrp-
+          path: fox-src/out/.ccache
+          key: ccache-fox-${{ github.run_id }}
+          restore-keys: ccache-fox-
 
       - name: Build recovery.img
         env:
           CI: 'true'
           GH: ${{ github.workspace }}
+          DEVICE_DIR: device_xiaomi_steppe
           JOBS: '4'
         run: |
-          # script syncs twrp minimal manifest, rsyncs the two checkouts above, lunch twrp_steppe-bp2a-eng, mka recoveryimage
+          # script syncs OrangeFox fox_16.0 manifest, rsyncs the two checkouts above, sources vendorsetup.sh, lunch twrp_steppe-bp2a-eng, mka recoveryimage
           set -o pipefail
-          ./device_xiaomi_steppe/tools/twrp-build.sh "$GITHUB_WORKSPACE/twrp-src" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          ./device_xiaomi_steppe/tools/fox-build.sh "$GITHUB_WORKSPACE/fox-src" 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
 
       - name: Save ccache
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: twrp-src/out/.ccache
-          key: ccache-twrp-${{ github.run_id }}
+          path: fox-src/out/.ccache
+          key: ccache-fox-${{ github.run_id }}
 
       - name: Check recovery ramdisk
         if: always()
         run: |
           mkdir -p artifacts
-          ./device_xiaomi_steppe/tools/check-ramdisk.sh twrp-src/out/target/product/steppe/recovery/root 2>&1 | tee artifacts/ramdisk-check.txt || true
+          ./device_xiaomi_steppe/tools/check-ramdisk.sh fox-src/out/target/product/steppe/recovery/root 2>&1 | tee artifacts/ramdisk-check.txt || true
 
       - name: Collect artifacts
         if: always()
         run: |
           mkdir -p artifacts
           cp -v build.log artifacts/ || true
-          P=twrp-src/out/target/product/steppe
+          P=fox-src/out/target/product/steppe
           cp -v "$P/recovery.img" artifacts/ 2>/dev/null || true
-          cp -v twrp-src/out/error.log artifacts/ 2>/dev/null || true
-          cp -v twrp-src/out/verbose.log.gz artifacts/ 2>/dev/null || true
+          cp -v "$P"/OrangeFox-*.img artifacts/ 2>/dev/null || true
+          cp -v "$P"/OrangeFox-*.zip artifacts/ 2>/dev/null || true
+          cp -v fox-src/out/error.log artifacts/ 2>/dev/null || true
+          cp -v fox-src/out/verbose.log.gz artifacts/ 2>/dev/null || true
           [ -f artifacts/recovery.img ] && sha256sum artifacts/recovery.img | tee artifacts/recovery.img.sha256 || true
 
-      # Flashable zip (adb sideload / "Install" in TWRP): META-INF from tools/flashable-zip + the freshly built recovery.img.
+      # Flashable zip (adb sideload / "Install" in OrangeFox): META-INF from tools/flashable-zip + the freshly built recovery.img.
       # update-binary dd's recovery.img to the ACTIVE slot's recovery partition and verifies it by reading it back.
       - name: Build flashable zip
         if: always()
@@ -173,10 +176,10 @@ jobs:
             rm -rf zipwork && mkdir -p zipwork flashable
             cp -r device_xiaomi_steppe/tools/flashable-zip/META-INF zipwork/
             cp artifacts/recovery.img zipwork/recovery.img
-            (cd zipwork && zip -r -X ../flashable/TWRP-steppe-flashable.zip META-INF recovery.img)
-            cp flashable/TWRP-steppe-flashable.zip artifacts/
-            sha256sum flashable/TWRP-steppe-flashable.zip | tee flashable/TWRP-steppe-flashable.zip.sha256
-            unzip -l flashable/TWRP-steppe-flashable.zip
+            (cd zipwork && zip -r -X ../flashable/OrangeFox-steppe-flashable.zip META-INF recovery.img)
+            cp flashable/OrangeFox-steppe-flashable.zip artifacts/
+            sha256sum flashable/OrangeFox-steppe-flashable.zip | tee flashable/OrangeFox-steppe-flashable.zip.sha256
+            unzip -l flashable/OrangeFox-steppe-flashable.zip
           else
             echo "no recovery.img (build failed), no flashable zip"
           fi
@@ -185,7 +188,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: steppe-twrp-recovery
+          name: steppe-orangefox-recovery
           path: artifacts/
           if-no-files-found: warn
 
@@ -194,6 +197,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: steppe-twrp-flashable-zip
+          name: steppe-orangefox-flashable-zip
           path: flashable/
           if-no-files-found: ignore
