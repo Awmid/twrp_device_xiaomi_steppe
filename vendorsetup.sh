@@ -28,11 +28,11 @@ FDEVICE="steppe"
 
 fox_get_target_device() {
 	local chkdev
-	chkdev=$(echo "$BASH_SOURCE" | grep -w "$FDEVICE")
+	chkdev=$(echo "${BASH_SOURCE:-}" | grep -w "$FDEVICE" || true)
 	if [ -n "$chkdev" ]; then
 		FOX_BUILD_DEVICE="$FDEVICE"
 	else
-		chkdev=$(set | grep BASH_ARGV | grep -w "$FDEVICE")
+		chkdev=$(set | grep BASH_ARGV | grep -w "$FDEVICE" || true)
 		[ -n "$chkdev" ] && FOX_BUILD_DEVICE="$FDEVICE"
 	fi
 }

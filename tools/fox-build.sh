@@ -75,12 +75,15 @@ if command -v ccache >/dev/null && [ "${NO_CCACHE:-0}" != 1 ]; then
   ccache -M "${CCACHE_SIZE:-5G}" >/dev/null || true
   ccache -z >/dev/null || true
 fi
-# build/envsetup.sh and lunch read unset variables (BUILD_VAR_CACHE_READY ...): keep `set -u` OFF from here on
-set +u
-. build/envsetup.sh
-# Export OrangeFox-specific build variables before lunch/mka (FOX_* vars must be in a shell script, not BoardConfig.mk)
+# build/envsetup.sh, lunch, and vendor vendorsetup.sh scripts (e.g. OrangeFox's
+# device/xiaomi/mondrian/vendorsetup.sh) are NOT written for `set -euo pipefail`:
+# mondrian's fox_get_target_device() exits 1 under `set -e` when grep misses.
+# Export FOX_BUILD_DEVICE first, and disable -e/-u/pipefail while sourcing them.
 export FOX_BUILD_DEVICE=steppe
+set +euo pipefail
+. build/envsetup.sh
 source device/xiaomi/steppe/vendorsetup.sh
+df -h / || true
 # OrangeFox fox_16.0 still uses the twrp_<device>-<release>-<variant> lunch combo.
 # Android 15/16 lunch wants <product>-<release>-<variant>; the legacy <product>-<variant> form is rejected
 # ("Invalid lunch combo: twrp_steppe-eng"). Which release configs exist depends on the manifest branch, so
@@ -96,6 +99,7 @@ done
 [ -n "$LUNCHED" ] || { echo "no valid lunch combo found, see the release config list above"; exit 1; }
 echo "lunched: $LUNCHED"
 [ "$LUNCHED_REL" = bp2a ] || echo "WARNING: lunched release '$LUNCHED_REL', not bp2a (the proven one) - check the release config list above"
+set -eo pipefail
 mka -j"${JOBS:-$(nproc)}" recoveryimage
 command -v ccache >/dev/null && ccache -s | head -12 || true
 ls -l out/target/product/steppe/recovery.img out/target/product/steppe/OrangeFox-*.img out/target/product/steppe/OrangeFox-*.zip 2>/dev/null || true
