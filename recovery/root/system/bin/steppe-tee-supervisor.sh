@@ -33,7 +33,7 @@ while true; do
     for s in vendor.minkdaemon vendor.gatekeeper_default; do
         [ "$(st $s)" = running ] || kick $s
     done
-    if [ -x /odm/bin/hw/android.hardware.weaver ] && [ "$(st vendor.miweaver)" != running ]; then
+    if [ -x /system/bin/android.hardware.weaver ] && [ "$(st vendor.miweaver)" != running ]; then
         kick vendor.miweaver
     fi
     if [ "$(st vendor.keymint-qti)" != running ]; then

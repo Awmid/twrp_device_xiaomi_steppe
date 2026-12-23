@@ -237,7 +237,7 @@ TW_USE_FSCRYPT_POLICY := 2
 # TW_INCLUDE_OMAPI is deliberately NOT set (2026-12-07): it starts se_omapi, which asks servicemanager for
 # android.hardware.secure_element.ISecureElement/eSE1 about once a second ("Could not find 'aidl/...eSE1' for
 # ctl.interface_start", ~140 init errors per boot) because no secure-element HAL exists in recovery. Unlock goes
-# through MiWeaver (TEE, /odm/bin/hw/android.hardware.weaver) and KeyMint, neither of which uses OMAPI.
+# through MiWeaver (TEE, /system/bin/android.hardware.weaver in this ramdisk) and KeyMint, neither of which uses OMAPI.
 
 # Display / input
 TW_THEME := portrait_hdpi
