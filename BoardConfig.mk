@@ -255,6 +255,10 @@ TW_MAX_BRIGHTNESS := 2047
 TW_DEFAULT_BRIGHTNESS := 200
 TW_SCREEN_BLANK_ON_BOOT := true
 TW_STATUS_ICONS_ALIGN := center
+# No health HAL in recovery: read the battery from sysfs instead of asking servicemanager every second.
+TW_USE_LEGACY_BATTERY_SERVICES := true
+# OrangeFox defaults to thermal_zone0, which is the PMIC (pm6450_tz) here; zone13 is cpu-0-0.
+TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone13/temp"
 # Xiaomi touch exposes a virtual mouse node (/dev/hbtp_vm, see the stock vendor ueventd.rc),
 # but that node does not exist here: recovery only ever saw `uinput-goodix` (KEY_ events
 # only) next to the real Novatek panel (NVTCapacitiveTouchScreen). TWRP compares the whole
