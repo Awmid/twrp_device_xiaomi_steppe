@@ -34,12 +34,19 @@ fi
 if [ -d cts ] && git -C cts rev-parse --git-dir >/dev/null 2>&1; then
   git -C cts checkout -- tests/tests/os/assets/platform_releases.txt 2>/dev/null || true
 fi
+# same for our source patch (tools/fox-patch-override.py)
+if [ -d bootable/recovery ] && git -C bootable/recovery rev-parse --git-dir >/dev/null 2>&1; then
+  git -C bootable/recovery checkout -- twrp.cpp 2>/dev/null || true
+fi
 repo sync -c -j"${SYNC_JOBS:-4}" --no-tags --no-clone-bundle --fail-fast </dev/null
 
 # local trees over the synced ones (the manifest in local_manifests/ is only for the pushed case)
 mkdir -p device/xiaomi
 rsync -a --delete --exclude .git --exclude .github "$GH/$DEVICE_DIR/"                 device/xiaomi/steppe/
 rsync -a --delete --exclude .git --exclude .github "$GH/device_xiaomi_steppe_kernel/" device/xiaomi/steppe-kernel/
+
+# KeyMint must see the installed ROM's patch levels before the first decrypt (see the script's header).
+python3 device/xiaomi/steppe/tools/fox-patch-override.py bootable/recovery
 
 # Safety check (tools/check-vold-guard.py, comment-aware): recovery must never persist a KeyMint-upgraded
 # keyblob, and keystore2 must run on the /tmp copy of persistent.sqlite. OrangeFox fox_16.0 already does both; this

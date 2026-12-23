@@ -6,12 +6,13 @@
 # decrypt. init then respawns each killed service only after its 5 s restart timer, so qseecomd was dead when
 # KeyMint was called (-8, "wrong credentials"). This loop restarts whatever is missing within ~0.3 s, qseecomd first,
 # and KeyMint only once qseecomd is running (KeyMint is `disabled`+`oneshot` in zz_steppe.rc, init never respawns it).
-# Do not start anything while recovery is still setting up partitions: it SIGKILLs every process that holds files under
-# /vendor and then decrypts immediately (boot21 / cycle1 failures). OrangeFox logs this line when that phase is over;
-# give up waiting after 10 s so a changed recovery can never leave the stack down.
+# Start the stack only once partition set-up is over and the patch-level override has run. OrangeFox decrypts
+# BEFORE it logs "Unmounting main partitions" (waiting for that line cost ~9 s on every boot), so the first line
+# vold prints when the decrypt starts is the marker; the override is patched to run before it
+# (tools/fox-patch-override.py). Give up after 10 s so a changed recovery can never leave the stack down.
 i=0
 while [ $i -lt 50 ]; do
-    grep -q "Unmounting main partitions" /tmp/recovery.log 2>/dev/null && break
+    grep -qE "Using additional fstab for decryption|Unmounting main partitions" /tmp/recovery.log 2>/dev/null && break
     sleep 0.2
     i=$((i+1))
 done
