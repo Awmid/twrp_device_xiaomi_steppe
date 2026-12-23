@@ -13,7 +13,7 @@ done
 mnt=/dev/steppe_dlkm
 mkdir -p $mnt /dev/steppe_torch
 mount -o ro /dev/block/by-name/vendor_dlkm $mnt || { echo "steppe-torch: cannot mount vendor_dlkm" > /dev/kmsg; exit 1; }
-cd $mnt/lib/modules || exit 1
+cd $mnt/lib/modules || { umount $mnt; exit 1; }
 
 # modules.dep lists dependencies nearest first, so load them in reverse order.
 list=""
