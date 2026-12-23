@@ -7,7 +7,7 @@ echo "== key files"
 for f in vendor/bin/qseecomd vendor/bin/hw/android.hardware.security.keymint-service-qti \
          vendor/bin/hw/android.hardware.gatekeeper-service-qti vendor/bin/hw/android.hardware.weaver vendor/bin/hlosminkdaemon vendor/lib64/libtaautoload.so system/bin/steppe-tee-supervisor.sh system/bin/android.hardware.weaver system/bin/keystore2 system/bin/servicemanager \
          vendor/etc/vintf/manifest.xml vendor/etc/init/qseecomd.rc init.recovery.qcom.rc \
-         system/etc/init/zz_steppe.rc system/etc/vintf/manifest/steppe-security.xml vendor/etc/permissions/android.hardware.hardware_keystore.xml vendor/etc/ueventd.rc vendor/lib/modules/nt36528_spi.ko system/etc/firmware/novatek_csot_fw.bin; do
+         system/etc/init/zz_steppe.rc system/etc/vintf/manifest.xml system/etc/vintf/manifest/android.system.keystore2-service.xml system/etc/task_profiles.json vendor/etc/permissions/android.hardware.hardware_keystore.xml vendor/etc/ueventd.rc vendor/lib/modules/nt36528_spi.ko system/etc/firmware/novatek_csot_fw.bin; do
   [ -e "$R/$f" ] && echo "ok       $f" || echo "MISSING  $f"
 done
 echo "== vendor/etc/vintf"; find "$R/vendor/etc/vintf" -type f 2>/dev/null

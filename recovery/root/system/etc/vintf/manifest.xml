@@ -1,0 +1,7 @@
+<!--
+    OrangeFox fox_16.0 ships the platform servicemanager (not the recovery variant TWRP builds).
+    libvintf only loads /system/etc/vintf/manifest/*.xml when this main framework manifest exists;
+    without it keystore2 aborts with "not found in the VINTF manifest".
+    Device HALs stay in /vendor/etc/vintf/manifest.xml. Do not add type="device" fragments here.
+-->
+<manifest version="9.0" type="framework"/>

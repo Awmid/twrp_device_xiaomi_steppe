@@ -118,7 +118,10 @@ service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-ser
 # (init: "Cannot find '/vendor/bin/hw/android.hardware.weaver'" on restart), so a second copy lives outside /vendor.
 # Do NOT put it under /odm: the build makes root/odm/bin a symlink to /vendor/odm/bin, and a real directory there
 # breaks the ramdisk rsync (OrangeFox CI, 2026-12-22).
+# A /system/bin binary gets the [recovery] linker section (/system/lib64 only); its miauthsecretd, misight
+# and GPTEE libs live under vendor/odm, so the path is set here.
 service vendor.miweaver /system/bin/android.hardware.weaver
+    setenv LD_LIBRARY_PATH /system/lib64:/vendor/lib64:/odm/lib64:/vendor/odm/lib64:/vendor/lib64/hw
     class early_hal
     user system
     group system drmrpc
