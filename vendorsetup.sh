@@ -77,6 +77,8 @@ if [ "${1:-}" = "$FDEVICE" ] || [ "${FOX_BUILD_DEVICE:-}" = "$FDEVICE" ]; then
 	# Dynamic partition tools (external/lptools is included in the fox_16.0 manifest)
 	export OF_ENABLE_LPTOOLS=1
 	export OF_USE_DMCTL=1
+	# created at boot by steppe-torch-init.sh (link to the camera driver's torch node)
+	export OF_FL_PATH1="/dev/steppe_torch"
 
 	# Shell & extra binaries (steppe has a 100 MiB recovery partition)
 	export FOX_USE_BASH_SHELL=1

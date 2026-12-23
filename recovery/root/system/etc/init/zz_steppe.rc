@@ -181,6 +181,16 @@ service steppe_vibrator_init /system/bin/sh /system/bin/steppe-vibrator-init.sh
 on boot
     start steppe_vibrator_init
 
+# 11) Flashlight (see steppe-torch-init.sh): loads camera.ko and links the torch node for OrangeFox's button.
+service steppe_torch_init /system/bin/sh /system/bin/steppe-torch-init.sh
+    disabled
+    oneshot
+    user root
+    seclabel u:r:recovery:s0
+
+on boot
+    start steppe_torch_init
+
 # 9) USB gadget actions (configfs mtp / mtp,adb / sideload). Folded in here from the former recovery/root/init.recovery.usb.rc,
 #    whose name collides with the init.recovery.usb.rc this TWRP manifest installs itself (build error "overriding commands
 #    for target .../recovery/root/init.recovery.usb.rc", 2026-12-05). `on fs` became `on boot` so the ffs.mtp function is
