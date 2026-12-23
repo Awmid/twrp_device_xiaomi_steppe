@@ -250,6 +250,8 @@ TW_MAX_BRIGHTNESS := 2047
 TW_DEFAULT_BRIGHTNESS := 200
 TW_SCREEN_BLANK_ON_BOOT := true
 TW_STATUS_ICONS_ALIGN := center
+# thermal_zone0 is the PMIC (pm6450_tz) here; zone13 is cpu-0-0.
+TW_CUSTOM_CPU_TEMP_PATH := "/sys/class/thermal/thermal_zone13/temp"
 # Xiaomi touch exposes a virtual mouse node (/dev/hbtp_vm, see the stock vendor ueventd.rc),
 # but that node does not exist here: recovery only ever saw `uinput-goodix` (KEY_ events
 # only) next to the real Novatek panel (NVTCapacitiveTouchScreen). TWRP compares the whole
