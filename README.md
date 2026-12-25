@@ -1,4 +1,11 @@
-# twrp_device_xiaomi_steppe (`fox_16.0-new`)
+# OrangeFox recovery for steppe (`fox_16.0-new`)
+
+**This repo holds two recoveries, one per branch:**
+
+| Branch | Recovery | Built on |
+|---|---|---|
+| [`fox_16.0-new`](https://github.com/Awmid/twrp_device_xiaomi_steppe/tree/fox_16.0-new) (this one) | OrangeFox | `fox_16.0` |
+| [`twrp-16.0`](https://github.com/Awmid/twrp_device_xiaomi_steppe/tree/twrp-16.0) | TWRP | `twrp-16.0` |
 
 OrangeFox Recovery device tree for the **Redmi 17 5G (`steppe`)**: Snapdragon 4 Gen 5 (`SM4850`, platform `malabar`),
 Android 17 firmware (currently OS4.0.6, might be updated regularly with updates), boot header v4, Virtual A/B with a separate `recovery` partition.
@@ -35,7 +42,7 @@ mka recoveryimage
 Output: `out/target/product/steppe/OrangeFox-*-steppe.img` (and `.zip` / `recovery.img`).
 
 ## Status
-Ported from the verified `A17-TWRP-recovery` branch (tested on Redmi 17 5G with stock OS4.0.6, November 2026 security patch). Re-verify on hardware after building OrangeFox:
+Ported from the verified `twrp-16.0` branch (tested on Redmi 17 5G with stock OS4.0.6, November 2026 security patch). Re-verify on hardware after building OrangeFox:
 
 - Boot, touch, display, brightness and battery status
 - **`/data` decryption**
