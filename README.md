@@ -19,28 +19,10 @@ Built from the OrangeFox `fox_16.0` manifest (`https://gitlab.com/OrangeFox/Mani
 *NB: I tested the tree on my Redmi 17 5G (model 26062RN92G) only for now, but it should work cleanly for all of these.*
 
 ## Sync & Build
-Use `tools/fox-build.sh` (or follow the [OrangeFox building wiki](https://wiki.orangefox.tech/dev/building)):
-
-```bash
-# 1. Sync OrangeFox fox_16.0 manifest
-mkdir -p ~/fox_16.0 && cd ~/fox_16.0
-repo init --depth=1 -u https://gitlab.com/OrangeFox/Manifest.git -b fox_16.0
-cp /path/to/local_manifests/steppe-fox.xml .repo/local_manifests/
-repo sync -c -j4 --no-clone-bundle --no-tags
-
-# 2. Build (FOX_* variables live in vendorsetup.sh — never in BoardConfig.mk)
-export ALLOW_MISSING_DEPENDENCIES=true
-export FOX_BUILD_DEVICE=steppe
-source build/envsetup.sh
-source device/xiaomi/steppe/vendorsetup.sh
-lunch twrp_steppe-bp2a-eng
-mka recoveryimage
-```
-
-Output: `out/target/product/steppe/OrangeFox-*-steppe.img` (and `.zip` / `recovery.img`).
+With `tools/fox-build.sh` using the workflow file (or follow the [OrangeFox building wiki](https://wiki.orangefox.tech/dev/building)):
 
 ## Status
-Ported from the verified `twrp-16.0` branch (tested on Redmi 17 5G with stock OS4.0.6, November 2026 security patch). Re-verify on hardware after building OrangeFox:
+Ported from the verified `twrp-16.0` branch (tested on Redmi 17 5G with stock OS4.0.6, November 2026 security patch). Re-verified on hardware after building OrangeFox:
 
 - Boot, touch, display, brightness and battery status
 - **`/data` decryption**
@@ -78,8 +60,7 @@ fastboot flash recovery_a recovery.img
 
 ## Reporting problems
 Send `/tmp/recovery.log` (OrangeFox: Menu > Copy Log, or `adb pull /tmp/recovery.log`) plus your OS version and security patch.
-For unlock problems also send `adb logcat -d` taken right after the failed unlock. The four `Overriding ro....` lines near the top
-of the log tell me which patch levels the recovery used.
+For unlock problems also send `adb logcat -d` taken right after the failed unlock. 
 
 ## Contribution
 Nocticii-W for testing
