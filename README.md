@@ -11,8 +11,6 @@ OrangeFox Recovery device tree for the **Redmi 17 5G (`steppe`)**: Snapdragon 4 
 Android 17 firmware (currently OS4.0.6, might be updated regularly with updates), boot header v4, Virtual A/B with a separate `recovery` partition.
 Built from the OrangeFox `fox_16.0` manifest (`https://gitlab.com/OrangeFox/Manifest.git`, branch `fox_16.0`), with OrangeFox-specific build variables in `vendorsetup.sh`.
 
-> Note: OrangeFox `fox_16.0` still uses the `twrp_steppe` product name (`lunch twrp_steppe-bp2a-eng`) and `vendor/twrp/config/common.mk`. The repo name `twrp_device_xiaomi_steppe` is kept unchanged.
-
 ## Supported devices
 1. Redmi 17 5G
 2. POCO M8x 5G
