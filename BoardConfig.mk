@@ -202,7 +202,7 @@ TARGET_USERIMAGES_USE_F2FS := true
 # ---------------------------------------------------------------------------
 # TWRP
 # ---------------------------------------------------------------------------
-# This branch ("A17 TWRP recovery", git branch A17-TWRP-recovery) makes the tree
+# This branch ("TWRP 16.0", git branch twrp-16.0) makes the tree
 # buildable as a TWRP recovery: lunch twrp_steppe-eng, mka recoveryimage.
 # Nothing here is required by lineage_steppe except the TWRP-only block at the
 # bottom, which is guarded on the product name. Full notes: README-TWRP.md.

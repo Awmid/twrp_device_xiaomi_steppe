@@ -15,8 +15,8 @@ BRANCH="${MANIFEST_BRANCH:-twrp-16.0}"
 command -v repo >/dev/null || { echo "install 'repo' first (https://source.android.com/docs/setup/download)"; exit 1; }
 # (skipped in CI: actions/checkout may leave a detached HEAD)
 if [ -z "${CI:-}" ]; then
-  [ "$(git -C "$GH/device_xiaomi_steppe" rev-parse --abbrev-ref HEAD)" = "A17-TWRP-recovery" ] \
-    || { echo "device_xiaomi_steppe is not on A17-TWRP-recovery"; exit 1; }
+  [ "$(git -C "$GH/device_xiaomi_steppe" rev-parse --abbrev-ref HEAD)" = "twrp-16.0" ] \
+    || { echo "device_xiaomi_steppe is not on twrp-16.0"; exit 1; }
 fi
 
 mkdir -p "$SRC" && cd "$SRC"

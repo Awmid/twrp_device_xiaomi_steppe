@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   Local manifest for building TWRP for Xiaomi steppe (Redmi 17 5G) on the TWRP MINIMAL manifest.
-  Branch: A17-TWRP-recovery (see README-TWRP.md). Use tools/twrp-build.sh, it sets all of this up.
+  Branch: twrp-16.0 (see README-TWRP.md). Use tools/twrp-build.sh, it sets all of this up.
 
     repo init -u https://github.com/TWRP-Test/platform_manifest_twrp_aosp.git -b twrp-16.0
     cp steppe-twrp.xml .repo/local_manifests/
@@ -13,16 +13,16 @@
   contains bootable/recovery + vendor/twrp, so nothing is replaced here. Do NOT add
   vendor/xiaomi/steppe or hardware/*: the TWRP product does not use them (see twrp_steppe.mk).
 
-  The device project below points at the A17-TWRP-recovery branch, which is LOCAL/UNPUSHED today.
-  Until it is pushed use tools/twrp-build.sh (it rsyncs the local trees over the synced ones).
+  The device project below points at the twrp-16.0 branch of twrp_device_xiaomi_steppe. To build local
+  changes, use tools/twrp-build.sh (it rsyncs the local trees over the synced ones).
 -->
 <manifest>
   <remote name="awmid" fetch="https://github.com/Awmid" />
 
   <project path="device/xiaomi/steppe"
-           name="device_xiaomi_steppe"
+           name="twrp_device_xiaomi_steppe"
            remote="awmid"
-           revision="A17-TWRP-recovery" />
+           revision="twrp-16.0" />
 
   <project path="device/xiaomi/steppe-kernel"
            name="device_xiaomi_steppe_kernel"

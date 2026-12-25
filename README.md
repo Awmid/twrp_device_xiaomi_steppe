@@ -1,4 +1,6 @@
-# twrp_device_xiaomi_steppe
+# TWRP recovery for steppe (`twrp-16.0`)
+
+This repo also holds OrangeFox, on the [`fox_16.0-new`](https://github.com/Awmid/twrp_device_xiaomi_steppe/tree/fox_16.0-new) branch.
 
 TWRP device tree for the **Redmi 17 5G (`steppe`)**: Snapdragon 4 Gen 5 (`SM4850`, platform `malabar`),
 Android 17 firmware (currently OS4.0.6, might be updated regularly with updates), boot header v4, Virtual A/B with a separate `recovery` partition.

@@ -3,7 +3,7 @@ name: Build TWRP recovery (steppe)
 
 on:
   push:
-    branches: [A17-TWRP-recovery]
+    branches: [twrp-16.0]
     paths-ignore: ['**/*.md', 'README*']
   workflow_dispatch:
     inputs:

@@ -8,7 +8,7 @@
 #   lunch twrp_steppe-eng
 #   mka recoveryimage
 #
-# Only used on the "A17 TWRP recovery" branch (git branch A17-TWRP-recovery);
+# Only used on the "TWRP 16.0" branch (git branch twrp-16.0);
 # read README-TWRP.md before building. lineage_steppe.mk / device.mk are not
 # touched by this file, the LineageOS product still builds from this branch.
 #
